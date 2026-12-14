@@ -1,0 +1,6 @@
+https://github.com/hessu/aprs-symbols commit f2286a9 (2024-10-10), png/aprs-symbols-128-0.png + png/aprs-symbols-24-0@2x.png
+Official APRS sample icons as cited by https://how.aprs.works/aprs-symbols/ (John Langner WB2OSZ).
+128/ and 48/ hold the unmodified cells of the primary table (/) for the symbols UV-Beacon32 offers, named by
+the hex of the table and code characters (2F3E = "/>"). Licensing per symbol: see COPYRIGHT-aprs.fi-symbols.md
+(car, van, truck, pickup, motorcycle, RV, boat, balloon: OH7LZB, CC BY-SA 2.0; house, jogger, campground:
+vectorised by OH7LZB from the classic WA8LMF/G4IDE/KH4G set; bicycle: Wikimedia Commons).

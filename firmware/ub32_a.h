@@ -1,0 +1,459 @@
+/* UV-Beacon32 - APRS-only tracker firmware for the Baofeng UV-32.
+ * Copyright (C) 2026 Alexander Hafner, DC7LR. GPL-3.0-or-later.
+ * Built on WaveX (GPL-3.0, https://wavexradio.com): all low-level drivers in wx_hw.h are WaveX's, unchanged,
+ * and the radio-chip set-up below follows WaveX's rf_start / rf_tune / tx_start / tx_stop / ap_send. Thank you, WaveX. */
+#include "wx_hw.h"
+#include "core/ub_core.h"
+static uint32_t tick_seed_, gps_on;
+#define FM_SDA (1u << 4)
+#define FM_SCL (1u << 5)
+#define FM_SEL (1u << 13)
+
+#define UB_VER "0.45"
+#define UB_VER_MAJ 0u
+#define UB_VER_MIN 45u
+/* ---------------- libc bits the compiler may call ---------------- */
+void *memcpy(void *d, const void *s, unsigned n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, unsigned n) { uint8_t *a = d; while (n--) *a++ = (uint8_t)c; return d; }
+void *memmove(void *d, const void *s, unsigned n) { uint8_t *a = d; const uint8_t *b = s; if (a < b) while (n--) *a++ = *b++; else while (n--) a[n] = b[n]; return d; }
+
+void __aeabi_memcpy(void *d, const void *s, unsigned n) { memcpy(d, s, n); }
+void __aeabi_memcpy4(void *d, const void *s, unsigned n) { memcpy(d, s, n); }
+void __aeabi_memcpy8(void *d, const void *s, unsigned n) { memcpy(d, s, n); }
+void __aeabi_memmove(void *d, const void *s, unsigned n) { memmove(d, s, n); }
+void __aeabi_memset(void *d, unsigned n, int c) { memset(d, c, n); }
+void __aeabi_memset4(void *d, unsigned n, int c) { memset(d, c, n); }
+void __aeabi_memclr(void *d, unsigned n) { memset(d, 0, n); }
+void __aeabi_memclr4(void *d, unsigned n) { memset(d, 0, n); }
+void __aeabi_memclr8(void *d, unsigned n) { memset(d, 0, n); }
+/* ---------------- keys (WaveX numbering) ---------------- */
+#define K_BACK 0u
+#define K_OK 1u
+#define K_HASH 7u
+#define K_STAR 15u
+#define K_UP 16u
+#define K_DOWN 17u
+#define K_P2 18u
+#define K_P1 19u
+static const uint8_t digit_of[20] = { 0xFF,0xFF,0xFF,0xFF, 3,6,9,0xFF, 2,5,8,0, 1,4,7,0xFF, 0xFF,0xFF,0xFF,0xFF };
+static const char t_taps[10][8] = { " 0", "-/.1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
+
+/* ---------------- settings ---------------- */
+typedef UbProfile Profile;    /* settings types live in core/ub_core.h (config version 2, migrates v1) */
+typedef UbCfgZone Zone;
+typedef UbSettings Settings;
+static Settings S;
+static const uint16_t radius_m[6] = { 50, 100, 200, 300, 500, 1000 };
+static const uint16_t zone_m[5] = { 0, 250, 500, 1000, 2000 };
+static const uint8_t min_iv_s[2] = { 30, 60 };
+#define stand_min ub_stand_min
+static const uint16_t txd_ms[3] = { 150, 300, 500 };
+static const uint8_t disp_s[5] = { 15, 30, 60, 120, 0 };
+static const uint32_t freq_tab[6] = { 14480000u, 43250000u, 14439000u, 14464000u, 14466000u, 0 };
+static const char *const freq_nm[6] = { "EU 144.800", "EU70 432.500", "ITU2 144.390", "ITU3 144.640", "ITU3 144.660", "Custom" };
+static const char *const pow_nm[5] = { "0.1W", "0.4W", "1.6W", "6.4W", "Max" };
+static const char *const path_nm[4] = { "WIDE1,WIDE2", "WIDE1-1", "WIDE2-1", "Direct" };
+static const char *const theme_nm[4] = { "Auto Sun", "Dark", "Night Red", "Day" };
+#define sym_tab ub_sym_tab
+#define sym_nm ub_sym_nm
+#define sym_index ub_sym_index
+static void set_defaults(void) { ub_cfg_defaults(&S); }
+#define P (S.p[S.prof & 3u])
+
+/* ---------------- statistics ---------------- */
+typedef struct { UbTotals T; int32_t park_lat, park_lon, last_lat, last_lon; uint8_t park_set, last_set, pad[2]; } Stats;
+typedef struct { uint32_t start, dist, moving, active, beacons; uint16_t maxs, avgs; int16_t amin, amax; uint16_t gain, loss; uint8_t pad[12]; } Hist;   /* 48 */
+static Stats ST;
+static uint32_t st_dirty, st_last_save;
+
+/* ---------------- flash glue (memory chip woken only for each access, as WaveX does) ---------------- */
+static void fl_read(void *c, uint32_t a, uint8_t *d, uint32_t n) { (void)c; uint32_t w = xf_wake(); xf_read(a, d, n); if (w) hw_release(); }
+static int fl_erase(void *c, uint32_t a)
+{
+    (void)c; uint32_t w, ok;
+    if (a < UB_FLASH_MIN || a >= UB_FLASH_END) return 0;     /* belt and braces: the core checks too */
+    w = xf_wake(); xf_wren();
+    xf_cs(1); xf_byte(0x20); xf_byte(a >> 16); xf_byte(a >> 8); xf_byte(a); xf_cs(0);
+    ok = xf_wait(600); if (w) hw_release(); return (int)ok;
+}
+static int fl_prog(void *c, uint32_t a, const uint8_t *d, uint32_t n)
+{
+    (void)c; uint32_t w, ok;
+    if (a < UB_FLASH_MIN || a + n > UB_FLASH_END) return 0;
+    w = xf_wake(); xf_wren();
+    xf_cs(1); xf_byte(0x02); xf_byte(a >> 16); xf_byte(a >> 8); xf_byte(a);
+    while (n--) xf_byte(*d++);
+    xf_cs(0); ok = xf_wait(20); if (w) hw_release(); return (int)ok;
+}
+static const UbFlash FL = { fl_read, fl_erase, fl_prog, 0 };
+static UbJournal JS;   /* settings: "BSET" */
+static UbJournal JT;   /* odometer / current trip: "BTAT" */
+static UbJournal JH;   /* trip history: "HIST" */
+static UbJournal JE;   /* v0.42 extras (target locator, packet format): "BXTR" at 0x1F8000 */
+static UbExtra E; static uint32_t ext_dirty;
+static UbProf PR;      /* v0.42 altitude profile (RAM only) */
+static void j_init(UbJournal *j, uint32_t base, uint32_t sect, uint32_t rec, uint32_t magic) { memset(j, 0, sizeof *j); j->base = base; j->sectors = sect; j->rec = rec; j->magic = magic; j->ver = 1; }
+static UbGpx GX;
+
+/* ---------------- state ---------------- */
+enum { SC_TRACK, SC_SPEEDO, SC_PARK, SC_MENU, SC_EDIT, SC_STATS, SC_HIST, SC_CONFIRM, SC_SUB, SC_ABOUT, SC_MAP, SC_KEYS, SC_FM };
+static uint32_t scr, up_s, ck_t, ck_last, ck_tb, ck_ok, bl_dark, bl_idle_s, is_day, park_home, msg_t;
+static char msg[24];
+static uint32_t kmh10, alt_ok, gps_cycle_t, gps_off_until, still_s, cp4819, rf_band, cal_ok, cal_mic, xt_x, tx_r40, txing;
+static int32_t alt_m, last_log_lat, last_log_lon;
+static uint32_t last_log_t, last_log_cse, csma_busy, auto_reason, tx_count_s;
+static UbBeaconState BS;
+static uint32_t g_time_ok;
+
+/* ---------------- WaveX-style timekeeping: a general timer at 2000 counts a second (TIM2/3/16/17; TIM14 is the backlight) ---------------- */
+static void ck_init(void)
+{
+    static const uint32_t tims[4][3] = { { 0x40000000u, 0x4002101Cu, 0 }, { 0x40000400u, 0x4002101Cu, 1 }, { 0x40014400u, 0x40021018u, 17 }, { 0x40014800u, 0x40021018u, 18 } };
+    uint32_t a, d;
+    for (uint32_t i = 0; i < 4u && !ck_ok; i++) {
+        uint32_t tb = tims[i][0];
+        R32(tims[i][1]) |= 1u << tims[i][2];
+        R32(tb + 0x28) = 63; R32(tb + 0x2C) = 0xFFFFu; R32(tb + 0x14) = 1; R32(tb + 0x00) = 1;
+        (void)SYST_CSR; while (!(SYST_CSR & 0x10000u)) ;
+        a = R32(tb + 0x24);
+        for (d = 0; d < 20u; d++) while (!(SYST_CSR & 0x10000u)) ;
+        d = (R32(tb + 0x24) - a) & 0xFFFFu;
+        R32(tb + 0x00) = 0;
+        if (d < 2500u || d > 40000u) continue;
+        R32(tb + 0x28) = udiv(d * 8u + 2u, 5, &a) - 1u;
+        R32(tb + 0x14) = 1; R32(tb + 0x00) = 1;
+        ck_tb = tb; ck_last = R32(tb + 0x24) & 0xFFFFu; ck_ok = 1;
+    }
+}
+static void ck_poll(void)
+{
+    if (!ck_ok) return;
+    uint32_t c = R32(ck_tb + 0x24) & 0xFFFFu;
+    ck_t += (c - ck_last) & 0xFFFFu; ck_last = c;
+}
+static uint32_t gps_utc(void)        /* WaveX's utc_now (GPS sentence time), through the core's calendar */
+{
+    if (!g_time[0] || !g_date[0]) return 0;
+    uint32_t d = (uint32_t)(g_date[0] - '0') * 10u + (uint32_t)(g_date[1] - '0'), m = (uint32_t)(g_date[3] - '0') * 10u + (uint32_t)(g_date[4] - '0');
+    uint32_t y = (uint32_t)(g_date[6] - '0') * 10u + (uint32_t)(g_date[7] - '0');
+    if (m < 1u || m > 12u || y < 24u) return 0;
+    return ub_unix(2000u + y, m, d, (uint32_t)(g_time[0] - '0') * 10u + (uint32_t)(g_time[1] - '0'),
+                   (uint32_t)(g_time[3] - '0') * 10u + (uint32_t)(g_time[4] - '0'), (uint32_t)(g_time[6] - '0') * 10u + (uint32_t)(g_time[7] - '0'));
+}
+/* v0.41: one clock for every time readout. GPS time feeds it (and always wins while it is live); without GPS
+   (indoors, or GPS paused while Bluetooth is on) the web page's time sync (BLE 'T') sets it; it runs on the uptime tick. */
+static UbClock CLK;
+static uint32_t pos_ble;                       /* 1 = ST.last_lat/lon came from the web page, not from a GPS fix */
+static uint32_t utc_now(void) { return ub_clk_now(&CLK, up_s); }
+
+/* ---------------- backlight (WaveX bl_on/bl_off with TIM14 PWM) ---------------- */
+#define TIM14_BASE 0x40002000u
+static void bl_on(void)
+{
+    uint32_t b = S.bright < 10u ? 10u : S.bright > 100u ? 100u : S.bright;
+    if (b >= 100u) {
+        R32(TIM14_BASE) = 0;
+        R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (1u << 8);
+        R32(GPIOA + BSRR) = LCD_BL; return;
+    }
+    R32(0x4002101Cu) |= 1u << 8;
+    R32(TIM14_BASE + 0x28) = 0; R32(TIM14_BASE + 0x2C) = 999; R32(TIM14_BASE + 0x18) = 0x68; R32(TIM14_BASE + 0x34) = b * 10u;
+    R32(TIM14_BASE + 0x20) = 1; R32(TIM14_BASE + 0x14) = 1; R32(TIM14_BASE + 0x00) = 0x81;
+    R32(GPIOA + 0x20) = (R32(GPIOA + 0x20) & ~(0xFu << 16)) | (4u << 16);
+    R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (2u << 8);
+}
+static void bl_off(void)
+{
+    R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (1u << 8);
+    R32(GPIOA + BRR) = LCD_BL; R32(TIM14_BASE) = 0;
+}
+
+/* ---------------- themes ---------------- */
+static void pal_set(uint32_t t)    /* t: 1 dark, 2 night red, 3 sunlight */
+{
+    static const uint16_t dark[PAL_N] = { 0x0000, 0x0000, 0x18E3, 0xFFFF, 0x8C72, 0xFE62, 0x368B, 0xF904, 0x2EB7, 0x0C3F, 0xFE62, 0x39C7, 0xFBE0, 0xBADE, 0x2965, 0x0885, 0x4A69, 0x2EB7 };
+    static const uint16_t red[PAL_N] = { 0x0000, 0x0000, 0x2000, 0xF800, 0x7800, 0xF800, 0xC000, 0xF800, 0xB000, 0x9000, 0xF800, 0x3000, 0xD000, 0xA000, 0x2000, 0x1000, 0x4000, 0xF800 };
+    static const uint16_t sun[PAL_N] = { 0xFFFF, 0xFFFF, 0xE71C, 0x0000, 0x4208, 0x8200, 0x0400, 0xC000, 0x0410, 0x001F, 0x8200, 0xC618, 0xC300, 0x8010, 0xEF5D, 0xDEFB, 0xBDF7, 0x0010 };
+    const uint16_t *s = t == 2u ? red : t == 3u ? sun : dark;
+    for (uint32_t i = 0; i < PAL_N; i++) pal[i] = s[i];
+}
+static uint32_t theme_now(void) { return S.theme ? S.theme : is_day ? 1u : 2u; }
+
+/* ---------------- safe drawing (v0.2): everything stays 10 px inside the UV-32's bezel ---------------- */
+#define SX UB_SAFE_X
+#define SY UB_SAFE_Y
+#define SW UB_SAFE_W
+#define SH UB_SAFE_H
+#define SR (UB_SAFE_X + UB_SAFE_W)
+#define SB (UB_SAFE_Y + UB_SAFE_H)
+static void rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c)
+{
+    if (ub_clip_safe(&x, &y, &w, &h)) lcd_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, c);
+}
+static void stxt(const Font *f, int32_t x, int32_t y, const char *s, uint32_t fg, uint32_t bg)   /* text clipped to the safe area */
+{
+    char b[32]; uint32_t n = 0;
+    if (x < SX || y < SY || y + (int32_t)f->h > SB) return;
+    while (s[n] && n < 31u && x + (int32_t)((n + 1u) * f->w) <= SR) { b[n] = s[n]; n++; }
+    b[n] = 0;
+    if (n) text(f, (uint32_t)x, (uint32_t)y, b, fg, bg);
+}
+static void draw_bits(int32_t x, int32_t y, const uint16_t *rows, uint32_t nr, uint32_t w, uint32_t sc, uint32_t fg, uint32_t bg)
+{
+    for (uint32_t r = 0; r < nr; r++) {
+        uint32_t bits = rows[r];
+        rect(x, y + (int32_t)(r * sc), (int32_t)(w * sc), (int32_t)sc, bg);
+        for (uint32_t c = 0; c < w; c++) if (bits & (0x8000u >> c)) {
+            uint32_t s0 = c; while (c + 1u < w && (bits & (0x8000u >> (c + 1u)))) c++;
+            rect(x + (int32_t)(s0 * sc), y + (int32_t)(r * sc), (int32_t)((c - s0 + 1u) * sc), (int32_t)sc, fg);
+        }
+    }
+}
+/* ---------------- official APRS symbols (aprs.fi set by OH7LZB, cited by how.aprs.works) - same order as ub_sym_tab ----------------
+   16x16 sprites in up to 3 colours of the official artwork (tools/mkicons.py -> ub_icons.h). Dark theme: colours lifted
+   so black outlines stay visible; Day: the official colours; Night Red: every colour turned into a red of the same
+   brightness (keeps night vision). Transparent pixels are left alone (map lines show through). */
+#include "ub_icons.h"
+static uint32_t sym_col(uint32_t c)
+{
+    if (theme_now() == 2u) {
+        uint32_t l = (77u * (((c >> 11) & 31u) << 3) + 150u * (((c >> 5) & 63u) << 2) + 29u * ((c & 31u) << 3)) >> 8;
+        return ((64u + l * 3u / 4u) >> 3) << 11;
+    }
+    return c;
+}
+static void draw_sym(int32_t x, int32_t y, uint32_t i, uint32_t sc, uint32_t clr)   /* clr: background to clear first, or 0 = keep */
+{
+    const uint16_t *pl; uint32_t col[4];
+    if (i >= UB_NSYM) i = 0;
+    pl = ub_ic_pal[i] + (theme_now() == 3u ? 3u : 0u);
+    for (uint32_t k = 0; k < 3u; k++) col[k + 1u] = sym_col(pl[k]);
+    if (clr) rect(x, y, (int32_t)(16u * sc), (int32_t)(16u * sc), clr);
+    for (uint32_t r = 0; r < 16u; r++) {
+        uint32_t bits = ub_ic_px[i][r];
+        for (uint32_t c = 0; c < 16u; c++) {
+            uint32_t v = (bits >> (30u - 2u * c)) & 3u, s0 = c;
+            if (!v) continue;
+            while (c + 1u < 16u && ((bits >> (28u - 2u * c)) & 3u) == v) c++;
+            rect(x + (int32_t)(s0 * sc), y + (int32_t)(r * sc), (int32_t)((c - s0 + 1u) * sc), (int32_t)sc, col[v]);
+        }
+    }
+}
+/* status bar icons (1x): Bluetooth rune (v2 feature: drawn dim = off), GPS satellite */
+static const uint16_t ic_bt[13] = { 0x1000,0x1800,0x1400,0x9200,0x5400,0x3800,0x1000,0x3800,0x5400,0x9200,0x1400,0x1800,0x1000 };
+static const uint16_t ic_gps[13] = { 0x0000,0xE000,0xF000,0x7800,0x3B00,0x0780,0x0FC0,0x0780,0x01B8,0x003C,0x001E,0x000E,0x0000 };
+/* Speedo sunrise / sunset pictograms, 14x10, same bit order as ic_bt (leftmost pixel = 0x8000):
+   arrow (up = sunrise, down = sunset) left, half sun on the right, horizon line along the bottom */
+static const uint16_t ic_sunrise[10] = { 0x0200,0x0700,0x0F80,0x0238,0x027C,0x027C,0x00FC,0x00FC,0x7FFC,0x0000 };
+static const uint16_t ic_sunset[10]  = { 0x0200,0x0200,0x0238,0x0FBC,0x073C,0x027C,0x00FC,0x00FC,0x7FFC,0x0000 };
+/* the big digit font at twice its size, for the speedometer */
+static void text_x2(uint32_t x, uint32_t y, const char *s, uint32_t fg)
+{
+    const Font *f = &F_BIG;
+    uint8_t *px = (uint8_t *)0x20002000u;     /* spare memory above the stack (as WaveX uses it) */
+    uint32_t cf = cx(fg), cb = cx(C_BG);
+    for (; *s; s++, x += f->w * 2u) {
+        uint32_t c = (uint8_t)*s - f->first, a = 0, b = 0, i = 0, left = 0, acc = 0;
+        if (x < SX || x + f->w * 2u > SR || y < SY || y + f->h * 2u > SB) break;   /* safe area */
+        if (c < f->count) { a = f->lead[c]; b = a + f->off[c + 1u] - f->off[c]; }
+        const uint8_t *p = f->bits + (c < f->count ? f->off[c] : 0u) - a;
+        for (uint32_t n = 0; n < (uint32_t)f->w * f->h; n++) {
+            if (!left) { acc = i >= a && i < b ? p[i] : 0u; i++; left = 4; }
+            px[n] = (uint8_t)((acc >> 6) & 3u); acc <<= 2; left--;
+        }
+        lcd_window(x, y, f->w * 2u, f->h * 2u);
+        for (uint32_t r = 0; r < f->h * 2u; r++)
+            for (uint32_t k = 0; k < f->w * 2u; k++) {
+                uint32_t col = px[(r >> 1) * f->w + (k >> 1)] >= 2u ? cf : cb;
+                wr_byte(col >> 8); wr_byte(col & 0xFFu);
+            }
+        R32(GPIOC + BSRR) = LCD_CS;
+    }
+}
+
+/* ---------------- radio chip: WaveX's sequences, reduced to plain wide FM without tones ---------------- */
+static const struct { uint16_t mhz, r1a, r40; } bandw[11] = {
+    { 740, 0x1F80, 0x3AF0 }, { 370, 0x2F50, 0x39F0 }, { 260, 0x9F30, 0x385C }, { 185, 0x3F48, 0x38F0 },
+    { 124, 0xAF28, 0x375C }, { 93, 0x4F44, 0x37F0 }, { 62, 0xBF24, 0x365C }, { 47, 0x5F42, 0x36F0 },
+    { 31, 0xCF22, 0x355C }, { 24, 0x6F41, 0x35F0 }, { 16, 0xDF21, 0x345C } };
+static void rf_freq(uint32_t f)               /* WaveX rf_freq: crystal trim from the factory calibration */
+{
+    uint32_t r, xi = xt_x ^ 8u, d = xi > 8u ? xi - 8u : 8u - xi;
+    if (cp4819) {
+        uint32_t b = 0;
+        while (b < 11u && f < bandw[b].mhz * 100000u) b++;
+        if (b < 11u && b != rf_band) { rf_band = b; rf_write(0x1A, bandw[b].r1a); rf_write(0x40, bandw[b].r40); }
+    }
+    d = udiv(f * d, 2000000u, &r);
+    f = xi > 8u ? f + d : f - d;
+    rf_write(0x38, f & 0xFFFFu); rf_write(0x39, f >> 16);
+}
+static void rf_start(void)                    /* WaveX rf_start (chip reset + factory list, FD6818 variant) */
+{
+    static const uint8_t fd18[] = { 0x00,0x80,0x00, 0x00,0x00,0x00, 0x37,0x1D,0x0F, 0x13,0x03,0xBE, 0x12,0x03,0x7B, 0x11,0x02,0x7B, 0x10,0x00,0x7A,
+        0x14,0x00,0x19, 0x49,0x2A,0x38, 0x7B,0x84,0x20, 0x1F,0x54,0x54, 0x25,0xC1,0xBA, 0x77,0x88,0xEF, 0x3E,0xA0,0x37, 0x19,0x10,0x41, 0x7D,0xE9,0x40,
+        0x4D,0xA0,0x15, 0x4E,0x5C,0x10 };
+    R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B | SPK | LAMP | RF_SCK | RF_SDA;
+    R32(GPIOC + BSRR) = RF_SCN;
+    for (uint32_t i = 0; i < 5; i++) make_output(GPIOC, i);
+    R32(GPIOC + BRR) = 1u << 6;
+    make_output(GPIOC, 6); make_output(GPIOC, 7);
+    for (uint32_t i = 13; i < 16; i++) make_output(GPIOC, i);
+    delay_ms(50);
+    for (uint32_t i = 0; i < sizeof rf_init_seq; i += 3) {
+        if (rf_init_seq[i] == 0xFFu) rf_write(0x40, (rf_read(0x40) & 0xF000u) | 0x050Au);
+        else rf_write(rf_init_seq[i], ((uint32_t)rf_init_seq[i + 1] << 8) | rf_init_seq[i + 2]);
+    }
+    cp4819 = rf_read(0) == 0x4819u;
+    rf_band = 0xFF;
+    if (cp4819) {
+        for (uint32_t i = 0; i < sizeof fd18; i += 3) rf_write(fd18[i], ((uint32_t)fd18[i + 1] << 8) | fd18[i + 2]);
+        for (uint32_t i = 0; i < sizeof rf_init_seq; i += 3) if (rf_init_seq[i] == 0x09u) rf_write(0x09, ((uint32_t)rf_init_seq[i + 1] << 8) | rf_init_seq[i + 2]);
+    }
+    rf_write(0x47, cp4819 ? 0x6040u : 0x6042u);   /* audio off */
+}
+static void rf_sleep(void)                    /* the factory nap (WaveX ps_step): 0x30 = 0, 0x37 = 0x1D00 */
+{
+    R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B | SPK;
+    rf_write(0x30, 0x0000); rf_write(0x37, 0x1D00);
+}
+static void rf_rx(uint32_t f)                 /* wake + WaveX rf_tune for plain FM, factory squelch level 3 */
+{
+    static const struct { uint16_t below; uint8_t corr, nz; } t[] = { { 130, 255, 0 }, { 150, 10, 1 }, { 155, 8, 1 }, { 400, 34, 0 }, { 450, 30, 2 }, { 0xFFFF, 25, 2 } };
+    uint32_t r, mhz = udiv(f, 100000, &r), i = 0, op, d;
+    rf_write(0x37, cp4819 ? 0x1D0Fu : 0x9D1Fu);
+    delay_ms(8);
+    rf_write(0x37, cp4819 ? 0x1F0Fu : 0x9F1Fu);
+    rf_write(0x30, 0x0000);
+    rf_freq(f);
+    rf_write(0x43, 0x3028);
+    while (mhz >= t[i].below) i++;
+    op = t[i].corr == 255u ? 0x72u : 0x73u + 3u - t[i].corr; d = t[i].corr == 255u ? 3u : 1u;
+    rf_write(0x78, (op << 8) | (op - d));
+    rf_write(0x4F, cp4819 ? 0x302Fu : t[i].nz == 0 ? 0x2F2Eu : t[i].nz == 1u ? 0x2827u : 0x2928u);
+    rf_write(0x51, 0x9000); rf_write(0x07, 0x0471); rf_write(0x07, 0x21CD); rf_write(0x52, 0x0049);
+    if (!cp4819) { rf_write(0x25, 0xADA0); rf_write(0x30, 0x0200); }
+    rf_write(0x30, 0xBFF1u);
+    R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B;
+    R32(GPIOC + BSRR) = f < 30000000u ? RX_A : RX_B;
+}
+static uint32_t pa_reg(uint32_t f, uint32_t step)  /* WaveX pa_reg: the radio's own factory power table */
+{
+    static const uint16_t fb[3] = { 0x64D7u, 0x96FFu, 0xC8FFu };
+    uint32_t p = step <= 2u ? 0u : step - 2u;      /* factory row: 0 low, 1 mid, 2 high */
+    uint32_t r, mhz = udiv(f, 100000, &r), b, i, v = 0, bias;
+    if (f < 19000000u) b = 1, i = mhz > 130u ? udiv(mhz - 130u, 3, &r) : 0; else b = 0, i = mhz > 400u ? udiv(mhz - 400u, 10, &r) : 0;
+    if (i > (b == 1u ? 15u : 12u)) i = b == 1u ? 15u : 12u;
+    if (cal_ok) { uint8_t c; fl_read(0, 0xF000u + ((p == 2u ? 0u : p == 1u ? 4u : 8u) + b) * 16u + i, &c, 1); v = c; }
+    bias = (v >= 0x20u && v < 0xFFu) ? v : fb[p] >> 8;
+    if (step == 0u) return ((bias >> 2) << 8) | 0x57u;     /* below the factory's low row: reduced bias and gain */
+    if (step == 1u) return ((bias >> 1) << 8) | 0x97u;
+    return (bias << 8) | (p ? 0xFFu : 0xD7u);
+}
+static uint32_t tx_band_ok(uint32_t f) { return (f >= 14400000u && f <= 14800000u) || (f >= 42000000u && f <= 45000000u); }
+static void tx_on(uint32_t f, uint32_t step)  /* WaveX tx_start for a plain channel (no tones) */
+{
+    R32(GPIOC + BRR) = SPK;
+    rf_write(0x47, cp4819 ? 0x6040u : 0x6042u);
+    rf_write(0x24, 0x0000);
+    if (!cp4819) { rf_write(0x31, rf_read(0x31) & 0xFFFEu); rf_write(0x42, 0x6B5A); rf_write(0x2B, 0x0000u); rf_write(0x7E, 0x303Eu); }
+    rf_write(0x2A, 0x7400);
+    rf_write(0x70, 0x0000);
+    R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B;
+    rf_write(0x37, cp4819 ? 0x1D0Fu : 0x9D1Fu);
+    rf_write(0x30, 0x0000);
+    rf_freq(f);
+    rf_write(0x43, 0x3028);
+    if (cp4819) { rf_write(0x40, 0x34EA); rf_band = 0xFF; } else rf_write(0x30, rf_read(0x30) | 4u);
+    tx_r40 = rf_read(0x40);
+    rf_write(0x51, 0x0000); rf_write(0x52, rf_read(0x52) & 0x1FFFu); rf_write(0x51, 0x0000);
+    rf_write(0x7D, (rf_read(0x7D) & 0xFFC0u) | (cal_mic ? cal_mic : 0x1Cu));
+    rf_write(0x31, rf_read(0x31) & ~8u);
+    if (!cp4819) rf_write(0x30, 0x0200);
+    rf_write(0x30, 0xC1FE);
+    if (cp4819) rf_write(0x50, 0x3B18);
+    rf_write(0x36, pa_reg(f, step));
+    R32(GPIOC + BSRR) = (f < 30000000u ? TX_B : TX_A) | (1u << 6);
+    txing = 1;
+}
+static void tx_off(void)                      /* WaveX tx_stop, then back to sleep */
+{
+    rf_write(0x36, 0x007F);
+    R32(GPIOC + BRR) = TX_A | TX_B | (1u << 6);
+    rf_write(0x30, 0x0000);
+    if (!cp4819) rf_write(0x40, tx_r40);
+    txing = 0;
+    rf_sleep();
+}
+/* AFSK 1200: WaveX ap_send's tone generator (0x71 = Hz x 10.3245) switched every 1/1200 s by SysTick */
+static uint32_t ap_t;
+static void ap_wait_bit(void)
+{
+    uint32_t left = 80000u;
+    while (left) {
+        uint32_t now = SYST_CVR, d = ap_t >= now ? ap_t - now : ap_t + 96000u - now;
+        if (d >= left) { ap_t = ap_t >= left ? ap_t - left : ap_t + 96000u - left; return; }
+        left -= d; ap_t = now;
+    }
+}
+static void ap_emit(void *ctx, uint32_t tone) { (void)ctx; rf_write(0x71, tone ? 22714u : 12389u); ap_wait_bit(); }
+static uint32_t cur_freq(void) { return S.freq_i < 5u ? freq_tab[S.freq_i] : S.custom_f; }
+static uint32_t batt_dv(void) { return (batt * 84u * 377u) >> 16; }
+static uint32_t csma_clear(uint32_t f)        /* listen ~0.4 s: busy when the chip's squelch says signal 3 looks running */
+{
+    uint32_t run = 0;
+    rf_rx(f);
+    delay_ms(30);
+    for (uint32_t i = 0; i < 20u; i++) {
+        run = (rf_read(0x0C) >> 1) & 1u ? run + 1u : 0;
+        if (run >= 3u) return 0;
+        delay_ms(20);
+    }
+    return 1;
+}
+static void note(const char *s) { uint32_t i = 0; for (; s[i] && i < 23u; i++) msg[i] = s[i]; msg[i] = 0; msg_t = 4; }
+static uint8_t fm_run; static void fm_pause(void); static void fm_resume(void);
+static uint32_t beacon_go(uint32_t manual)
+{
+    uint8_t f[160]; char call[8]; uint32_t n, fr = cur_freq();
+    UbPos p;
+    if (!ub_call_valid(S.call)) { note("NO CALLSIGN: set it"); return 0; }
+    if (!g_fix) { note("No GPS fix"); return 0; }
+    if (!tx_band_ok(fr)) { note("Freq not allowed"); return 0; }
+    memcpy(call, S.call, 8);
+    p.call[0] = 0; for (n = 0; n < 7; n++) p.call[n] = call[n];
+    p.ssid = P.ssid; p.path = S.path; p.sym_table = P.st; p.sym_code = P.sc; p.lat = g_lati; p.lon = g_loni;
+    p.has_cse = S.tel_cse; p.course = g_course; p.speed_kn = (g_kn10 + 5u) / 10u;
+    p.has_alt = S.tel_alt && alt_ok; p.alt_ft = alt_m < 0 ? -(int32_t)ub_ft((uint32_t)-alt_m) : (int32_t)ub_ft((uint32_t)alt_m);   /* APRS: feet, always */ p.comment = P.comment; p.batt_dv = S.app_batt && batt ? (int)batt_dv() : -1; p.fmt = E.pkt_fmt < UB_NFMT ? E.pkt_fmt : UB_FMT_PLAIN;
+    n = ub_ax25_frame(&p, f);
+    if (S.csma) {
+        uint32_t ok = 0;
+        for (uint32_t tries = 0; tries < 5u && !ok; tries++) {
+            ok = csma_clear(fr);
+            if (!ok) { csma_busy = 1; delay_ms(400u + ((tick_seed_ * 37u) & 511u)); }
+        }
+        if (!ok) { rf_sleep(); note(manual ? "CSMA BUSY: try again" : "CSMA BUSY"); return 0; }
+    }
+    csma_busy = 0;
+    tx_on(fr, P.power);
+    uint32_t r50 = rf_read(0x50);
+    rf_write(0x50, 0xBB20); rf_write(0x70, 0xC200); rf_write(0x71, 12389); rf_write(0x50, 0x3B20);
+    delay_ms(20);
+    UbHdlc h = { 0, 0, ap_emit, 0, 0 };
+    ap_t = SYST_CVR;
+    ub_hdlc_send(&h, f, n, (txd_ms[S.txd_i % 3u] * 3u) / 20u, 3);   /* 1200 bit/s: 6.67 ms a flag */
+    rf_write(0x70, 0x0000); rf_write(0x50, r50);
+    tx_off();
+    ub_beacon_sent(&BS, up_s, g_lati, g_loni, g_course);
+    ST.T.beacons++; ST.T.trip.beacons++; st_dirty = 1;
+    note(manual ? "Beacon sent (manual)" : "Beacon sent");
+    return 1;
+}
+static uint32_t do_beacon(uint32_t manual)    /* v0.44: FM muted and the speaker back on the radio chip for CSMA + TX */
+{
+    uint32_t fm = fm_run, ok;
+    if (fm) fm_pause();
+    ok = beacon_go(manual);
+    if (fm) { rf_sleep(); fm_resume(); }   /* v0.45: radio chip asleep first (it clears SPK), then FM set up again */
+    return ok;
+}

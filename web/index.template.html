@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UV-Beacon32 - APRS tracker firmware for the Baofeng UV-32</title>
+<style>
+:root{--bg:#0b0f14;--card:#151b23;--tx:#f2f5f7;--dim:#a9b4be;--ac:#2dd4bf;--warn:#facc15;--bad:#ef4444;--ok:#22c55e}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+h1{font-size:2rem;margin:.2em 0}h2{margin-top:0}a{color:var(--ac)}
+.card{background:var(--card);border-radius:14px;padding:20px;margin:18px 0}.dim{color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.feat{background:#0f141b;border-radius:10px;padding:12px}
+button{background:var(--ac);color:#04221d;border:0;border-radius:10px;padding:12px 18px;font-weight:700;font-size:1rem;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin:6px 0}.thumb{background:#0d131c;border:2px solid #263040;border-radius:8px;padding:4px;text-align:center;font-size:.8em;cursor:pointer}.thumb.on{border-color:#3a7}.thumb svg{display:block;margin:0 auto;width:104px;height:104px}details.grp{border:1px solid #263040;border-radius:8px;margin:6px 0;padding:4px 10px}details.grp>summary{font-weight:bold;cursor:pointer;padding:4px 0}details.sub{margin:4px 0 4px 12px;border-left:2px solid #263040;padding-left:8px}details.sub>summary{cursor:pointer}.cfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;margin:6px 0}.cfgrid label.wide{grid-column:1/-1}.cfgrid label.wide input{flex:1}.shot{display:grid;grid-template-columns:240px 1fr;gap:14px;align-items:start;margin:10px 0}.shot img{width:240px;height:320px;border-radius:14px;border:3px solid #263040;image-rendering:pixelated}.cfgrid label{display:flex;justify-content:space-between;gap:6px;align-items:center}progress{width:100%;height:16px}
+#log{background:#000;color:#9fe;font:12px/1.4 ui-monospace,monospace;height:170px;overflow:auto;padding:8px;border-radius:8px;white-space:pre-wrap}
+.warn{border-left:4px solid var(--warn);padding-left:12px}.bad{color:var(--bad)}.ok{color:var(--ok)}
+table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #263040;padding:4px 6px;vertical-align:top}kbd{background:#263040;border-radius:4px;padding:0 5px}
+main{max-width:1600px;margin:auto;padding:20px 32px}
+.tabs{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px;background:var(--bg);padding:10px 0;border-bottom:1px solid #263040}
+.tabbtn{background:#1c2430;color:var(--tx);font-weight:600;padding:10px 18px}.tabbtn.on{background:var(--ac);color:#04221d}
+.tab:not(.on){display:none}
+.sympick{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;flex-basis:100%;margin-top:6px}
+.symopt{display:flex;align-items:center;gap:6px;background:#0f141b;border:2px solid #263040;border-radius:8px;padding:3px 6px;color:var(--tx);font-weight:500;font-size:.85rem;text-align:left}
+.symopt.on{border-color:var(--ac);background:#12302c}.symico{display:inline-block;width:32px;height:32px;background-size:contain;background-repeat:no-repeat;flex:none}
+__SYMCSS__
+select.symsel{min-width:150px}
+details.sub>.cfgrid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+details.sub>.cfgrid label.wide{grid-column:1/-1;flex-wrap:wrap;justify-content:flex-start}
+details.sub>.cfgrid label.wide input.cmt{flex:1;min-width:200px}
+.grid3,.grid4{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(260px,calc((100% - 42px)/4))),1fr))}
+.grid3{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(280px,calc((100% - 28px)/3))),1fr))}
+.feat{display:flex;flex-direction:column}.feat b{font-size:1.05rem;margin-bottom:4px}.feat p,.feat li{margin:0;color:#d3dbe2;font-size:.97rem;line-height:1.5;font-style:normal}.feat ul{margin:0;padding-left:18px}
+.newbox{border:2px solid var(--ac);background:linear-gradient(180deg,#123030,#151b23 60%)}
+.blebar h2{font-size:1.1rem}details#logcard summary{cursor:pointer}
+.man h3{margin:18px 0 6px}.man ul{margin:4px 0 10px;padding-left:20px}.man li{margin:3px 0}
+</style></head><body><main>
+<h1>📡 UV-Beacon32</h1>
+<p class="dim">A dedicated APRS-only tracker firmware for the <b>Baofeng UV-32</b> &mdash; web flasher &amp; GPX companion. Version <b>__VER__</b>.</p>
+<p>Built on the hardware drivers and update protocol of <a href="https://wavexradio.com" target="_blank" rel="noopener"><b>WaveX</b></a> (GPL-3.0). All screen, key, radio-chip, GPS, battery and memory-chip code comes from WaveX; without WaveX's reverse-engineering this firmware would not exist. Thank you!</p>
+<nav class="tabs" id="tabs">
+<button class="tabbtn on" data-tab="overview">Overview</button><button class="tabbtn" data-tab="flash">Flash</button><button class="tabbtn" data-tab="setup">Setup</button><button class="tabbtn" data-tab="data">Data &amp; GPX</button><button class="tabbtn" data-tab="manual">Manual</button>
+</nav>
+<div class="card blebar" id="blecard"><h2>Bluetooth (BLE) connection</h2>
+<p class="warn">Chrome or Edge with Web Bluetooth. On the radio: Menu &rarr; TOOLS &amp; DATA &rarr; <b>Bluetooth BLE = On</b> (GPS pauses while it is on; the status bar icon turns blue when linked).</p>
+<p><button id="btnBle">Connect Bluetooth</button> <button id="btnBleOff" disabled>Disconnect</button> <span id="bst">not connected</span></p>
+<p class="dim">The connection stays open while you switch tabs: steps 3, 4, 5, 7 and 8 use it.</p></div>
+<section class="tab on" id="tab-overview">
+<div class="card newbox"><h2>✨ New in 0.45</h2><div class="grid3">
+<div class="feat"><b>📻 FM radio</b><p>The radio's FM broadcast chip, 87.5&ndash;108.0 MHz: 0.1 MHz tuning, seek, direct entry, 4 presets (kept after power-off), signal bar. Keeps playing on the other screens; muted automatically while a beacon goes out. Volume = volume knob.</p></div>
+<div class="feat"><b>🎛️ Top knob</b><p>Turn to switch screens (clockwise = next) and to move through the menu. Ignored with locked keys; wakes a dark screen. Menu: Knob Screens / Off.</p></div>
+<div class="feat"><b>🛠️ Fixes in 0.45</b><ul>
+<li>FM music comes back by itself after every beacon.</li>
+<li>Bluetooth GPX download works (data read in small pieces, retried).</li>
+<li>Zone locators shown and edited with all 10 characters; empty + OK clears a zone position (also here on the page).</li>
+<li>Up/Down height and trip distance ignore GPS noise better.</li>
+<li>Track log help: 30,600 points. Status bar: gap between FM and the voltage.</li></ul></div>
+</div></div>
+<div class="card"><h2>What it does</h2><div class="grid4">
+<div class="feat"><b>🧭 Smart Beaconing</b><p>Beacons by movement radius (50 m&ndash;1 km), min interval 30/60 s, standstill beacon (up to 24 h), corner pegging only above a speed you set (default 30° above 15 km/h).</p></div>
+<div class="feat"><b>📦 Packet format</b><p>Uncompressed (default), compressed (APRS 1.01 ch. 9, base-91) or Mic-E (ch. 10): shorter packets, same comment, altitude and course/speed. Checked against the spec examples and the aprslib decoder.</p></div>
+<div class="feat"><b>🔒 Safe by default</b><p>Callsign N0CALL = transmit locked. Busy-channel lockout (CSMA) before each packet. TX only on 144&ndash;148 / 420&ndash;450 MHz.</p></div>
+<div class="feat"><b>🏠 Privacy Zones</b><p>Two named quiet zones (free text, default Home &amp; Work; 250 m&ndash;2 km), set from GPS, a 4&ndash;10 character Maidenhead locator (e.g. JO21AB12CD, here on the page or on the radio) or lat/lon. No automatic beacons inside, resumes on exit.</p></div>
+<div class="feat"><b>🚴 5 screens</b><p>Tracker with live compass rose (GPS course), Maidenhead locator, GPS/Bluetooth status icons and the official APRS symbols; big Speedo with altitude profile; Back-to-Car / Zone / Target finder with arrow; offline Map; FM radio. All inside a 10 px bezel-safe margin.</p></div>
+<div class="feat"><b>🎯 Target navigation</b><p>Enter any 4&ndash;10 character Maidenhead locator (e.g. JO21AB12CD) on the radio or here; the Parking screen shows arrow and distance to it (key 0: Car &rarr; Zone &rarr; Target). Stored in the radio's memory chip.</p></div>
+<div class="feat"><b>⚙️ Clear menu</b><p>Grouped sections, value subpages, a two-line help under every option, trip day-counter reset, About page.</p></div>
+<div class="feat"><b>⌨️ Key guide</b><p>Menu &rarr; TOOLS &amp; DATA &rarr; Key guide: one page per screen (Global, Tracker, Speedo, Parking, Map, FM radio, Menu) with every key.</p></div>
+<div class="feat"><b>🗺️ Offline Map</b><p>Germany overview (state borders, motorways, major cities) or 1&ndash;4 Bundesl&auml;nder with forests, motorways, federal roads, minor roads at the finest tier and town names. Position marker with breadcrumb trail and scale bar; your uploaded GPX route as a blue line with a black outline. Keys on the Map view: &uarr;/&darr; zoom, P1/P2 switch state, 2/4/6/8 pan, 0 back to GPS, 5 labels on/off.</p></div>
+<div class="feat"><b>🗺️ GPX logger</b><p>480 KB ring (30,600 points) in the radio's memory chip; download as .gpx here over the K1 cable or Bluetooth.</p></div>
+<div class="feat"><b>📈 Altitude profile</b><p>The Speedo draws the last ~29 minutes of GPS altitude (one sample every 20 s) next to the altitude reading.</p></div>
+<div class="feat"><b>🌗 Auto-Sun themes</b><p>Dark, Night Red, Day, or Auto Sun: solar elevation from GPS time + position switches day/night. Without a GPS fix it uses the time and position sent over Bluetooth (Time &amp; location sync); GPS always takes over again.</p></div>
+</div></div>
+</section>
+<section class="tab" id="tab-flash">
+<div class="card" id="mapcard"><h2>1 &middot; Choose an offline map (optional)</h2>
+<p class="dim">Free flash after the firmware holds an offline map, spliced onto the image when you flash. Germany Overview is a fixed compact option. Bundesl&auml;nder share the free flash: the fewer you pick, the finer the detail (Tier&nbsp;1 = 1 state &hellip; Tier&nbsp;4 = 4 states). On the radio: <b>#</b> to the Map view, &uarr;/&darr; zoom, P1/P2 switch state, 2/4/6/8 pan, 0 = GPS.</p>
+<label><input type="radio" name="mapmode" value="none" checked> No Map</label>
+<label><input type="radio" name="mapmode" value="de"> Germany Overview</label>
+<label><input type="radio" name="mapmode" value="states"> 1&ndash;4 Bundesl&auml;nder</label>
+<div id="states" class="grid" style="margin-top:8px"></div>
+<h3>Map previews</h3>
+<p class="dim">Drawn here from the real map packs (BKG DLM1000 / VG2500): borders, forests, motorways, federal roads and towns. Click a Bundesland to pick it.</p>
+<div id="mapthumbs" class="thumbs"></div>
+<p id="mapmsg" class="warn" style="display:none"></p>
+<div id="mappreview" class="dim"></div>
+<div style="background:#333;height:12px;border-radius:6px;overflow:hidden;margin:6px 0"><div id="mapbar" style="height:12px;width:0;background:#3a7"></div></div>
+<p><button id="btnBin">Download .bin (firmware + map)</button></p>
+</div>
+<div class="card"><h2>2 &middot; Flash over the cable</h2>
+<p class="warn">A computer (Mac or PC) with Chrome or Edge (Web Serial). Programming cable (K1, CH340). The radio's own update loader is used and never overwritten: you can always flash WaveX or the stock firmware back. <b>Transmitting needs an amateur radio licence.</b></p>
+<label><input type="checkbox" id="agree"> I understand this is experimental open-source firmware (GPL-3.0, no warranty).</label><br><br>
+<button id="btnFlash">Connect &amp; flash UV-Beacon32</button> <span id="st"></span>
+<p><progress id="prog" max="1" value="0"></progress></p>
+<p class="dim">Click the button, pick the <b>USB-SERIAL CH340</b> port, then switch the radio off and on (no buttons). Image: <span id="imginfo"></span></p></div>
+<div class="card"><h2>3 &middot; Or flash over Bluetooth</h2>
+<p class="dim">Same image as the cable flash (firmware + selected map). WaveX 9.0's Bluetooth update: page by page with CRC32, first page written last; if it is cut off, the radio's loader waits and the cable flash finishes it. Battery &ge; 7.2 V.</p>
+<p><button id="btnBleFlash" disabled>Flash over Bluetooth</button> <span id="bfst"></span></p>
+<p><progress id="bprog" max="1" value="0"></progress></p>
+</div>
+</section>
+<section class="tab" id="tab-setup">
+<div class="card"><h2>4 &middot; All settings over Bluetooth (remote control)</h2>
+<p class="dim">The same 6 groups as the radio's Menu. <b>Read from radio</b> first, open a group, change what you like, then <b>Save to radio</b> (only changed values are sent, each one checked by the radio).</p>
+<div id="blecfg"></div>
+<p><button id="btnCfgRead" disabled>Read from radio</button> <button id="btnCfgWrite" disabled>Save to radio</button> <button id="btnBeacon" disabled>Send beacon now</button> <button id="btnReboot" disabled>Restart radio</button> <span id="cfst"></span></p></div>
+<div class="card"><h2>5 &middot; Time &amp; location sync</h2>
+<p class="dim">Sends this computer's clock (UTC) and, if you allow it, its location to the radio. The radio uses them only while it has no live GPS (indoors, or while Bluetooth pauses the GPS): GPS time and a GPS fix always take over again. The radio's GPS icon and satellite count stay honest &mdash; no fake fix.</p>
+<p><button id="btnSync" disabled>Sync time &amp; location</button> <button id="btnSyncT" disabled>Sync time only</button> <label><input type="checkbox" id="syncAuto" checked> sync time on connect</label></p>
+<p class="dim"><label>Manual position if the browser cannot share its location: <input id="syncMan" placeholder="JO21AB or 51.02, 4.04" size="22"></label></p>
+<p><span id="syst"></span></p>
+</div>
+</section>
+<section class="tab" id="tab-data">
+<div class="card"><h2>6 &middot; Download the GPX track over the cable</h2>
+<p>Radio on the tracker screen, cable plugged in. The page knocks on the cable (the radio opens its read-only link by itself) or use <b>Menu &rarr; Cable link GPX</b>.</p>
+<button id="btnGpx">Connect &amp; download .gpx</button> <span id="gst"></span>
+<p><progress id="gprog" max="1" value="0"></progress></p></div>
+<div class="card"><h2>7 &middot; Download the GPX track over Bluetooth</h2>
+<p><button id="btnBleGpx" disabled>Download .gpx over Bluetooth</button> <span id="bgst"></span></p>
+<p><progress id="bgprog" max="1" value="0"></progress></p>
+</div>
+<div class="card"><h2>8 &middot; GPX route on the map (upload)</h2>
+<p class="dim">Pick a .gpx file (track or route): up to 3,070 points are stored in a separate area of the radio's memory chip (not the track log) and drawn as a blue line with a black outline on the Map view. The header is written last, so a cut-off upload never shows a broken line. Clear it here or on the radio (Menu &rarr; TOOLS &amp; DATA &rarr; Clear GPX route).</p>
+<p><input type="file" id="rtFile" accept=".gpx"> <button id="btnRtUp" disabled>Upload route</button> <button id="btnRtClr" disabled>Clear route</button> <span id="rtst"></span></p>
+<p><progress id="rtprog" max="1" value="0"></progress></p>
+</div>
+</section>
+<section class="tab" id="tab-manual">
+__SCREENS__
+<div class="card" id="controls"><h2>Controls</h2>
+<h3>All main screens (Tracker, Speedo, Parking, Map, FM radio)</h3><table>
+<tr><td><kbd>#</kbd></td><td>Next screen: Tracker &rarr; Speedo &rarr; Parking &rarr; Map &rarr; FM radio &rarr; Tracker</td></tr>
+<tr><td>Top knob</td><td>Turn: next / previous screen (clockwise = next); in lists Up / Down. Ignored while keys are locked; the first click wakes a dark screen. Menu &rarr; DISPLAY &amp; THEME &rarr; Knob: Screens / Off</td></tr>
+<tr><td><kbd>*</kbd></td><td>Quick theme (Auto Sun / Dark / Night Red / Day); hold <kbd>*</kbd>: key lock on/off</td></tr>
+<tr><td>PTT (short)</td><td>Manual beacon (works even below the low-battery limit)</td></tr>
+<tr><td><kbd>OK</kbd></td><td>Settings menu</td></tr>
+<tr><td><kbd>P1</kbd></td><td>Next quick profile: Car / Bike / Hike / POTA (all renamable)</td></tr>
+<tr><td><kbd>P2</kbd></td><td>Statistics (on Parking: <b>Set Parking</b> here, needs a GPS fix)</td></tr>
+<tr><td><kbd>Back</kbd></td><td>Screen off (the first key press only wakes it)</td></tr></table>
+<h3>Parking</h3><table>
+<tr><td><kbd>P2</kbd></td><td>Save the parking position (GPS fix needed)</td></tr>
+<tr><td><kbd>0</kbd></td><td>Goal: Car &rarr; Zone 1 &rarr; Target (Menu &rarr; TOOLS &amp; DATA &rarr; Target locator)</td></tr></table>
+<h3>Map (when a map is loaded)</h3><table>
+<tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Zoom in / out</td></tr>
+<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Previous / next map (Bundesland)</td></tr>
+<tr><td><kbd>2</kbd> <kbd>8</kbd> / <kbd>4</kbd> <kbd>6</kbd></td><td>Pan north / south, west / east</td></tr>
+<tr><td><kbd>0</kbd></td><td>Back to the GPS position (follow)</td></tr>
+<tr><td><kbd>5</kbd></td><td>Town labels on / off</td></tr></table>
+<h3>FM radio</h3><table>
+<tr><td><kbd>0</kbd></td><td>FM on / off (keeps playing on the other screens until turned off; <b>FM</b> in the status bar)</td></tr>
+<tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Tune &plusmn;0.1 MHz (hold to repeat), 87.5&ndash;108.0 MHz</td></tr>
+<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Seek down / up (any key stops)</td></tr>
+<tr><td><kbd>8</kbd> <kbd>9</kbd> <kbd>1</kbd></td><td>Type the frequency: 945 = 94.5 MHz, 1035 = 103.5 MHz; <kbd>Back</kbd> cancels</td></tr>
+<tr><td><kbd>*</kbd> <kbd>1</kbd>&ndash;<kbd>4</kbd></td><td>Recall preset 1&ndash;4; <kbd>*</kbd> <kbd>*</kbd> <kbd>1</kbd>&ndash;<kbd>4</kbd> stores the frequency</td></tr>
+<tr><td><kbd>Back</kbd></td><td>Screen off &mdash; FM keeps playing</td></tr></table>
+<h3>Menu</h3><table>
+<tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Select group / item (hold to repeat)</td></tr>
+<tr><td><kbd>OK</kbd></td><td>Open group, open value page / editor, run an action</td></tr>
+<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Change the selected value</td></tr>
+<tr><td><kbd>Back</kbd></td><td>Up one level; leaving the menu saves</td></tr>
+<tr><td>Text editor</td><td>Keypad multi-tap (2 s), <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> delete, <kbd>OK</kbd> save, <kbd>Back</kbd> cancel</td></tr>
+<tr><td>Statistics</td><td><kbd>0</kbd> or <kbd>OK</kbd> twice: reset the trip; History: <kbd>&uarr;</kbd>/<kbd>&darr;</kbd></td></tr>
+<tr><td>Key guide</td><td><kbd>&darr;</kbd>/<kbd>P2</kbd>/<kbd>#</kbd> next page, <kbd>&uarr;</kbd>/<kbd>P1</kbd> previous, <kbd>Back</kbd>/<kbd>OK</kbd> exit</td></tr></table></div>
+__MENUREF__
+<div class="card man" id="ssidhelp"><h2>SSID and APRS symbol (Setup, step 4)</h2>
+<p>The <b>SSID</b> is the number after your callsign (e.g. DC7LR-7). It tells other stations what kind of station you are, following the APRS SSID recommendations (aprs.org). For the UV-32, 7 suits a handheld / portable and 9 a car.</p>
+<table><tr><td><b>0</b></td><td>primary / fixed station</td></tr><tr><td><b>1</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>2</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>3</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>4</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>5</b></td><td>other networks (D-STAR, smartphones / apps)</td></tr><tr><td><b>6</b></td><td>special activity, satellites, camping, 6 m</td></tr><tr><td><b>7</b></td><td>handheld / portable</td></tr><tr><td><b>8</b></td><td>boats, RVs, second mobile</td></tr><tr><td><b>9</b></td><td>primary mobile</td></tr><tr><td><b>10</b></td><td>internet, iGates, Winlink, EchoLink</td></tr><tr><td><b>11</b></td><td>balloons, aircraft, spacecraft</td></tr><tr><td><b>12</b></td><td>one-way trackers, APRStt, telemetry</td></tr><tr><td><b>13</b></td><td>weather stations</td></tr><tr><td><b>14</b></td><td>truckers</td></tr><tr><td><b>15</b></td><td>generic additional</td></tr></table>
+<p><b>APRS symbol:</b> the radio offers 12 symbols, all from the primary table (/): Car, Van, Truck, Pickup, Motorcycle, Bicycle, Jogger, RV/Camper, Boat, Balloon, House, Portable. In step 4 each profile shows them as pictograms with their names; click one to choose it (or use the drop-down). The alternate table (\) is not offered by the radio.</p>
+<p class="dim">Symbol artwork: the aprs.fi symbol set by Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols); most symbols CC BY-SA 2.0.</p></div>
+<div class="card" id="manual"><h2>User manual</h2>
+<p class="dim">These pictures are drawn by the real firmware drawing code (compiled for the PC with a display emulator), so they show exactly what the radio shows.</p>
+__MANUAL__
+</div>
+<div class="card" id="symcard"><h2>APRS symbols</h2>
+<p class="dim">The 12 symbols you can choose on the radio (Menu &rarr; Identity &amp; Symbol &rarr; APRS symbol), shown with the official APRS pictograms: the aprs.fi symbol set by Heikki Hannikainen OH7LZB (<a href="https://github.com/hessu/aprs-symbols" target="_blank" rel="noopener">github.com/hessu/aprs-symbols</a>), the sample icons cited by <a href="https://how.aprs.works/aprs-symbols/" target="_blank" rel="noopener">how.aprs.works/aprs-symbols</a>. The radio draws the same artwork as 16&times;16 colour sprites (32&times;32 on the Tracker screen, your own symbol marks your position on the map).</p>
+<div class="grid" id="symgrid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">__SYMS__</div>
+<p class="dim" style="font-size:.85em">Symbol artwork &copy; OH7LZB and the original APRS symbol designers (G4IDE, KH4G, WA8LMF); most symbols CC BY-SA 2.0 &mdash; see assets/aprs-symbols/ in the source.</p></div>
+</section>
+<details class="card" id="logcard"><summary><h2 style="display:inline">Log</h2></summary><div id="log"></div></details>
+<p class="dim">UV-Beacon32 &copy; 2026 Alexander Hafner, DC7LR &middot; GPL-3.0 &middot; Hardware drivers, flash format and update protocol: <a href="https://wavexradio.com">WaveX</a> (GPL-3.0). Source &amp; README in this repository.<br>Map data: &copy; GeoBasis-DE / BKG (2026) dl-de/by-2-0 (VG2500, DLM1000), simplified for UV-Beacon32.</p>
+</main>
+<script>
+"use strict";
+const FW = { b64: "__B64__", len: __LEN__, crc: __CRC__ };
+const MAPS = __MAPS__;
+const FLASH_MAX = 122880, MAP_PAGE = 2048;
+const BAUD = 115200, PKG = 1024, MAX_BLOCKS = 120;
+const $ = id => document.getElementById(id);
+function log(m) { const l = $("log"); if (!l) return; l.textContent += new Date().toISOString().slice(11, 19) + "  " + m + "\n"; l.scrollTop = 1e9; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function crc16(bytes) { let c = 0; for (const b of bytes) { c ^= b << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c; }
+/* WaveX: the loader un-scrambles middle blocks: k%3==1 XOR "KDHT", k%3==2 XOR "RBGI" (not 00, FF, key, ~key) */
+const KEYS = { 1: [0x4B, 0x44, 0x48, 0x54], 2: [0x52, 0x42, 0x47, 0x49] };
+function scramble(block, k, n) { if (k < 2 || k >= n - 2 || k % 3 === 0) return block; const key = KEYS[k % 3];
+  for (let i = 0; i < block.length; i++) { const b = block[i], q = key[i & 3]; if (b !== 0 && b !== 0xFF && b !== q && b !== (q ^ 0xFF)) block[i] = b ^ q; } return block; }
+function image() { const img = Uint8Array.from(atob(FW.b64), c => c.charCodeAt(0));
+  if (img.length !== FW.len || crc16(img) !== FW.crc || img.length > PKG * MAX_BLOCKS) throw new Error("firmware image damaged");
+  const dv = new DataView(img.buffer), sp = dv.getUint32(0, true), entry = dv.getUint32(4, true);
+  if ((sp & 0x2FFE0000) !== 0x20000000 || !(entry & 1) || entry < 0x08001000 || entry >= 0x08001000 + img.length) throw new Error("bad vectors");
+  return img; }
+class Link {
+  constructor(port) { this.port = port; this.buf = []; this.w = []; }
+  async open() { await this.port.open({ baudRate: BAUD, bufferSize: 65536 }); this.r = this.port.readable.getReader(); this.wr = this.port.writable.getWriter(); this.pump(); }
+  async pump() { try { for (;;) { const { value, done } = await this.r.read(); if (done) break; for (const b of value) this.buf.push(b); const w = this.w; this.w = []; w.forEach(f => f()); } } catch (e) { this.err = e; } }
+  async read(n, ms) { const end = performance.now() + ms; while (this.buf.length < n) { const left = end - performance.now(); if (left <= 0) break;
+      await new Promise(res => { const t = setTimeout(res, left); this.w.push(() => { clearTimeout(t); res(); }); }); }
+    return Uint8Array.from(this.buf.splice(0, Math.min(n, this.buf.length))); }
+  take() { return this.buf.splice(0); }
+  async write(b) { await this.wr.write(b instanceof Uint8Array ? b : Uint8Array.from(b)); }
+  async close() { try { await this.r.cancel(); } catch (e) {} try { this.r.releaseLock(); this.wr.releaseLock(); } catch (e) {} try { await this.port.close(); } catch (e) {} }
+}
+/* ---- WaveX/UV-32 loader protocol: AA cmd arg lenHi lenLo data crcHi crcLo EF ---- */
+function packFrame(cmd, arg, data) { const body = Uint8Array.from([cmd, arg, (data.length >> 8) & 255, data.length & 255, ...data]); const c = crc16(body); return Uint8Array.from([0xAA, ...body, c >> 8, c & 255, 0xEF]); }
+async function loaderFrame(link, ms) { const end = performance.now() + ms;
+  for (;;) { const left = end - performance.now(); if (left <= 0) return null; const b = await link.read(1, left); if (b.length && b[0] === 0xAA) break; }
+  const r = await link.read(7, Math.max(100, end - performance.now())); if (r.length < 7) return null;
+  if (crc16(r.subarray(0, 4)) !== ((r[4] << 8) | r[5]) || r[6] !== 0xEF) return null; return { cmd: r[0], status: r[1] }; }
+async function cmd(link, c, arg, data, ms, tries) { const f = packFrame(c, arg, data); let st = null;
+  for (let i = 0; i < tries; i++) { link.take(); await link.write(f); const r = await loaderFrame(link, ms); st = r && r.cmd === c ? r.status : null; if (st !== null && st !== 0xE1) return st; await sleep(250); }
+  return st; }
+async function catchLoader(link, maxMs) { const f = packFrame(0x42, 0, []), t0 = performance.now(); let tail = [];
+  while (performance.now() - t0 < maxMs) { await link.write(f); const got = await link.read(4096, 30); tail.push(...got);
+    for (let i = 0; i + 8 <= tail.length; i++) if (tail[i] === 0xAA && tail[i + 1] === 0x42 && tail[i + 7] === 0xEF && crc16(tail.slice(i + 1, i + 5)) === ((tail[i + 5] << 8) | tail[i + 6])) { await sleep(120); link.take(); return tail[i + 2]; }
+    tail = tail.slice(-7); }
+  return null; }
+/* ---- Modular Offline Map: UBM3 packs spliced after the firmware (2 KB aligned, same rules as ub_core.c) ---- */
+const mapRegion = fw => Math.ceil(fw / MAP_PAGE) * MAP_PAGE;
+const mapFree = fw => Math.max(0, FLASH_MAX - mapRegion(fw));
+const mapTier = n => (n >= 1 && n <= 4 ? n : 0);
+const mapBudget = (fw, n) => (mapTier(n) ? Math.floor(mapFree(fw) / n) & ~3 : 0);
+const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function parseUbm(p) { if (p.length < 48 || String.fromCharCode(p[0], p[1], p[2], p[3]) !== "UBM3" || p[4] !== 1) return null;
+  const dv = new DataView(p.buffer, p.byteOffset, p.byteLength), len = dv.getUint32(8, true), nl = p[7];
+  if (len > p.length || len % 4 || !nl || nl > 8 || crc16(p.subarray(16, len)) !== dv.getUint16(12, true)) return null;
+  let name = ""; for (let i = 32; i < 48 && p[i]; i++) name += String.fromCharCode(p[i]);
+  return { len, tier: p[5], region: p[6], nlayers: nl, step: dv.getUint16(14, true), w: dv.getUint16(24, true), h: dv.getUint16(26, true), name }; }
+function selectPacks(mode, codes) {
+  if (mode === "de") return MAPS.packs.filter(p => p.tier === 0);
+  if (mode !== "states" || !codes.length || codes.length > 4) return [];
+  const t = mapTier(codes.length); return codes.map(c => MAPS.packs.find(p => p.code === c && p.tier === t)).filter(Boolean); }
+function mapPreview(fwLen, mode, codes) {
+  const packs = selectPacks(mode, codes), mapBytes = packs.reduce((s, p) => s + p.size, 0), region = mapRegion(fwLen), free = mapFree(fwLen);
+  const total = mapBytes ? region + mapBytes : fwLen, remaining = FLASH_MAX - total;
+  return { fw: fwLen, region, free, packs, mapBytes, tier: mode === "states" ? mapTier(codes.length) : 0, total, remaining,
+           pct: Math.round(1000 * remaining / FLASH_MAX) / 10, ok: total <= FLASH_MAX && (mode !== "states" || (codes.length >= 1 && codes.length <= 4)) }; }
+function buildImage(fw, packs) {
+  if (!packs.length) return fw;
+  const region = mapRegion(fw.length), total = region + packs.reduce((s, p) => s + p.size, 0);
+  if (total > FLASH_MAX) throw new Error("map too big: " + total + " > " + FLASH_MAX + " bytes");
+  const out = new Uint8Array(total).fill(0xFF); out.set(fw, 0); let o = region;
+  for (const p of packs) { const b = b64bytes(p.b64); if (!parseUbm(b) || b.length !== p.size) throw new Error("map pack " + p.code + " damaged"); out.set(b, o); o += b.length; }
+  return out; }
+function mapMode() { const r = document.querySelector('input[name="mapmode"]:checked'); return r ? r.value : "none"; }
+function mapCodes() { return Array.from(document.querySelectorAll("#states input:checked")).map(e => e.value); }
+function mapUpdate() {
+  const mode = mapMode(), codes = mapCodes(), pv = mapPreview(FW.len, mode, codes);
+  $("states").style.opacity = mode === "states" ? 1 : 0.4;
+  document.querySelectorAll("#states input").forEach(e => { e.disabled = mode !== "states"; });
+  const kb = n => (n / 1024).toFixed(1) + " KB";
+  $("mappreview").innerHTML = "Firmware " + kb(pv.fw) + " (map area from " + kb(pv.region) + ") &middot; Map " + kb(pv.mapBytes) +
+    (pv.tier ? " &middot; Tier " + pv.tier : mode === "de" ? " &middot; Overview" : "") + " &middot; Remaining flash " + kb(Math.max(0, pv.remaining)) + " (" + pv.pct + " %)";
+  $("mapbar").style.width = Math.min(100, 100 * pv.total / FLASH_MAX) + "%"; $("mapbar").style.background = pv.ok ? "#3a7" : "#c33";
+  if (!pv.ok) { $("mapmsg").style.display = ""; $("mapmsg").textContent = mode === "states" && !codes.length ? "Pick 1 to 4 Bundeslaender (or choose No Map)." : "Too big for the radio's 122,880 bytes - flashing disabled."; }
+  else $("mapmsg").style.display = "none";
+  document.querySelectorAll("#mapthumbs .thumb").forEach(d => d.classList.toggle("on", mode === "de" ? d.dataset.code === "de" || !MAPS.packs.find(p => p.code === d.dataset.code && p.tier) : mode === "states" && codes.includes(d.dataset.code)));
+  $("btnFlash").disabled = $("btnBin").disabled = !pv.ok; return pv; }
+function mapImage() { const pv = mapUpdate(); if (!pv.ok) throw new Error("map selection does not fit"); return buildImage(image(), pv.packs); }
+async function flash() {
+  if (!$("agree").checked) { $("st").textContent = "Tick the box first."; return; }
+  const img = mapImage(); let port; try { port = await navigator.serial.requestPort(); } catch (e) { return; }
+  const link = new Link(port); await link.open(); $("btnFlash").disabled = true;
+  try {
+    $("st").textContent = "Looking for the radio... switch it off and on now."; log("waiting for the update loader (turn the radio off and on)");
+    const st = await catchLoader(link, 150000); if (st === null) throw new Error("radio not found");
+    log("loader answered " + st.toString(16));
+    const n = Math.ceil(img.length / PKG);
+    if (await cmd(link, 0x01, 0, Array.from("BOOTLOADER", c => c.charCodeAt(0)), 2000, 3) !== 0x06) throw new Error("no greeting");
+    if (await cmd(link, 0x04, 0, [n], 2000, 3) !== 0x06) throw new Error("block count refused");
+    for (let k = 0; k < n; k++) {
+      const b = new Uint8Array(PKG).fill(0xFF); b.set(img.subarray(k * PKG, Math.min(img.length, (k + 1) * PKG))); scramble(b, k, n);
+      let ok = false, lost = false;
+      for (let i = 0; i < 4 && !ok; i++) { const s = await cmd(link, 0x03, k, b, 6000, 1); if (s === 0x06 || (s === 0xE2 && lost)) ok = true; else if (s === null) lost = true; else if (s !== 0xE3 && s !== 0xE1) throw new Error("block " + k + " refused " + s.toString(16)); }
+      if (!ok) throw new Error("block " + k + " not stored");
+      $("prog").value = (k + 1) / n; $("st").textContent = "Block " + (k + 1) + " / " + n;
+    }
+    await cmd(link, 0x45, 0, [], 700, 1);
+    $("st").innerHTML = '<span class="ok">Done! UV-Beacon32 is starting. Set your callsign in Menu &rarr; Callsign.</span>'; log("flashed " + n + " blocks");
+  } catch (e) { $("st").innerHTML = '<span class="bad">' + e.message + "</span>"; log("error: " + e.message); }
+  finally { await link.close(); $("btnFlash").disabled = false; }
+}
+/* ---- GPX companion: the radio's read-only link, WaveX frame format 5A A5 cmd addr3 len2 data crc ---- */
+function lkFrame(c, addr, data) { const body = [c.charCodeAt(0), (addr >> 16) & 255, (addr >> 8) & 255, addr & 255, (data.length >> 8) & 255, data.length & 255, ...data]; const k = crc16(body); return Uint8Array.from([0x5A, 0xA5, ...body, k >> 8, k & 255]); }
+async function lkRead(link, addr, n, tries = 4, ms = 3500) {   /* v0.41: ACK found by lkReply (stray bytes skipped), CRC-checked, retried */
+  for (let t = 0; t < tries; t++) { link.take(); await link.write(lkFrame("R", addr, [n >> 8, n & 255])); const r = await lkReply(link, n + 2, 3500);
+    if (!r.ok) continue; const body = r.data.subarray(0, n); if (crc16(body) === ((r.data[n] << 8) | r.data[n + 1])) return body; }
+  throw new Error("read failed at 0x" + addr.toString(16)); }
+/* v0.45: Bluetooth GPX download. Long replies (256 bytes) overflow the BLE serial module (settings in 64-byte chunks always
+   worked), so over Bluetooth the data is read in 64-byte pieces; a piece that fails is retried in 32 and then 16 bytes. */
+const BLE_GPX_CHUNK = 64;
+async function lkReadBig(link, addr, n, chunk, st = {}) {   /* st.c remembers a smaller piece size for the rest of the download */
+  const out = new Uint8Array(n); let o = 0, c = st.c || chunk;
+  while (o < n) { const k = Math.min(c, n - o); let d = null;
+    try { d = await lkRead(link, addr + o, k, c > 16 ? 2 : 4, 2500); } catch (e) { if (c > 16) { c >>= 1; continue; } throw new Error("Bluetooth read failed at 0x" + (addr + o).toString(16) + " (even in 16-byte pieces): bring the radio closer, reconnect, or use the cable"); }
+    out.set(d, o); o += k; st.c = c; }
+  return out; }
+async function gpxFetch(link, prog = () => {}, chunk = 256) {   /* headers, then the used sectors; returns the points */
+  const heads = [], st = {};
+  for (let s = 0; s < GPX_SECT; s++) { const h = await lkRead(link, GPX_BASE + s * 4096, 16); const q = sectorHead(h); if (q !== null) heads.push({ s, q }); prog(s / GPX_SECT * 0.2); }
+  heads.sort((a, b) => ((a.q - b.q) | 0));
+  let pts = [];
+  for (let i = 0; i < heads.length; i++) { const base = GPX_BASE + heads[i].s * 4096, buf = new Uint8Array(4096);
+    for (let o = 0; o < 4096; o += 256) { const d = chunk >= 256 ? await lkRead(link, base + o, 256) : await lkReadBig(link, base + o, 256, chunk, st); buf.set(d, o); if (d[d.length - 16] === 0xFF && o > 0 && d.every(x => x === 0xFF)) break; }
+    pts = pts.concat(parseSector(buf)); prog(0.2 + 0.8 * (i + 1) / heads.length, pts.length); }
+  return pts; }
+const GPX_BASE = 0x180000, GPX_SECT = 120, GPX_PER = 255;   /* v0.42: 120 sectors, 0x1F8000.. holds extras + route */
+function fmtCoord(u) { const neg = u < 0, a = Math.abs(u); let deg = Math.floor(a / 600000), frac = Math.floor(((a % 600000) * 1000000 + 300000) / 600000); if (frac >= 1000000) { deg++; frac -= 1000000; }
+  return (neg ? "-" : "") + deg + "." + String(frac).padStart(6, "0"); }
+function gpxPoint(p) { const d = new Date(p.utc * 1000), z = (v, n) => String(v).padStart(n, "0");
+  return '<trkpt lat="' + fmtCoord(p.lat) + '" lon="' + fmtCoord(p.lon) + '"><ele>' + p.alt + "</ele><time>" + z(d.getUTCFullYear(), 4) + "-" + z(d.getUTCMonth() + 1, 2) + "-" + z(d.getUTCDate(), 2) + "T" + z(d.getUTCHours(), 2) + ":" + z(d.getUTCMinutes(), 2) + ":" + z(d.getUTCSeconds(), 2) + "Z</time></trkpt>"; }
+function parseSector(bytes) { const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), pts = [];
+  for (let i = 0; i < GPX_PER; i++) { const o = 16 + i * 16; if (o + 16 > bytes.length) break; const utc = dv.getUint32(o, true); if (utc === 0xFFFFFFFF) break;
+    pts.push({ utc, lat: dv.getInt32(o + 4, true), lon: dv.getInt32(o + 8, true), alt: dv.getInt16(o + 12, true), kmh: bytes[o + 14] }); } return pts; }
+function sectorHead(h) { const dv = new DataView(h.buffer, h.byteOffset, 16); if (dv.getUint32(0, true) !== 0x58474255 || h[4] !== 1) return null; if (crc16(h.subarray(0, 12)) !== dv.getUint16(12, true)) return null; return dv.getUint32(8, true); }
+function buildGpx(pts, name) { return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="UV-Beacon32 (WaveX drivers)" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>' + name + "</name><trkseg>\n" + pts.map(gpxPoint).join("\n") + "\n</trkseg></trk>\n</gpx>\n"; }
+async function gpx() {
+  let port; try { port = await navigator.serial.requestPort(); } catch (e) { return; }
+  const link = new Link(port); await link.open(); $("btnGpx").disabled = true;
+  try { await gpxRun(link, "gst", "gprog", true); } finally { await link.close(); $("btnGpx").disabled = false; }
+}
+async function gpxRun(link, stId, progId, knock) {
+  if (!link) return;
+  try {
+    $(stId).textContent = knock ? "Knocking..." : "Asking..."; if (knock) { await link.write(new Uint8Array(32).fill(0xFF)); await sleep(300); }
+    let v = null;
+    for (let t = 0; t < 10 && !v; t++) { link.take(); await link.write(lkFrame("V", 0, [])); const a = await link.read(13, 700); if (a[0] === 0x06 && a[1] === 0x55 && a[2] === 0x42) v = a; else { await link.write(new Uint8Array(32).fill(0xFF)); await sleep(300); } }
+    if (!v) throw new Error("radio did not answer (tracker screen? or Menu > Cable link GPX)");
+    log("UV-Beacon32 v" + v[3] + "." + v[4] + " linked");
+    const pts = await gpxFetch(link, (v, n) => { $(progId).value = v; if (n !== undefined) $(stId).textContent = n + " points"; }, link instanceof BleLink ? BLE_GPX_CHUNK : 256);
+    await link.write(lkFrame("Q", 0, []));
+    if (!pts.length) throw new Error("no track points stored yet");
+    const name = "UV-Beacon32 " + new Date(pts[0].utc * 1000).toISOString().slice(0, 16).replace("T", " ");
+    const blob = new Blob([buildGpx(pts, name)], { type: "application/gpx+xml" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "uv-beacon32-" + new Date().toISOString().slice(0, 10) + ".gpx"; a.click();
+    $(stId).innerHTML = '<span class="ok">' + pts.length + " points saved as .gpx</span>"; log("GPX: " + pts.length + " points");
+  } catch (e) { $(stId).innerHTML = '<span class="bad">' + e.message + "</span>"; log("error: " + e.message); }
+}
+
+/* ---- Bluetooth (Web Bluetooth): the UV-32's BLE serial module, service FFE0 / characteristic FFE1 (WaveX docs/BLUETOOTH.md) ----
+   v0.41: notifications are copied with their byteOffset/byteLength, writes are paced (the module's serial runs at 9600 baud),
+   replies are found by their ACK/NAK byte (stray bytes skipped) and long reads go in small CRC-checked chunks. */
+const BLE_SVC = 0xffe0, BLE_CHR = 0xffe1, BLE_ALT = [0xfff0, 0xff00, 0xffb0, 0xffc0, 0xffd0, 0xffe5, 0xae00];
+const BLE_PACE_MS = 22, CFG_CHUNK = 64;   /* 20 bytes take ~21 ms on the module's 9600 baud line */
+class BleLink {
+  constructor() { this.buf = []; this.w = []; this.dev = null; this.ch = null; this.pace = BLE_PACE_MS; this.rebooting = false; }
+  async open() {
+    this.dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [BLE_SVC, ...BLE_ALT] });
+    const gatt = await this.dev.gatt.connect(), svc = await gatt.getPrimaryService(BLE_SVC); this.ch = await svc.getCharacteristic(BLE_CHR);
+    this.ch.addEventListener("characteristicvaluechanged", e => { const v = e.target.value; this.rx(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+    await this.ch.startNotifications(); }
+  rx(v) { for (const b of v) this.buf.push(b); const w = this.w; this.w = []; w.forEach(f => f()); }
+  async read(n, ms) { const end = performance.now() + ms; while (this.buf.length < n) { const left = end - performance.now(); if (left <= 0) break;
+      await new Promise(res => { const t = setTimeout(res, left); this.w.push(() => { clearTimeout(t); res(); }); }); }
+    return Uint8Array.from(this.buf.splice(0, Math.min(n, this.buf.length))); }
+  take() { return this.buf.splice(0); }
+  async send(c) { if (this.ch.writeValueWithoutResponse) await this.ch.writeValueWithoutResponse(c); else await this.ch.writeValue(c); }
+  async write(b) { b = b instanceof Uint8Array ? b : Uint8Array.from(b); const cs = bleChunks(b);
+    for (let i = 0; i < cs.length; i++) { await this.send(cs[i]); if (this.pace && i + 1 < cs.length) await sleep(this.pace); } }
+  async line(ms) { const end = performance.now() + ms; let s = "";
+    for (;;) { const left = end - performance.now(); if (left <= 0) return null; const b = await this.read(1, left); if (!b.length) return null; if (b[0] === 10) return s; if (b[0] >= 32) s += String.fromCharCode(b[0]); } }
+  async close() { try { if (this.dev && this.dev.gatt.connected) this.dev.gatt.disconnect(); } catch (e) {} }
+}
+const bleChunks = (b, n = 20) => { const out = []; for (let i = 0; i < b.length; i += n) out.push(b.subarray(i, i + n)); return out; };
+function crc32(bytes, c = 0xFFFFFFFF) { for (const x of bytes) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return c >>> 0; }
+const crc32done = b => (~crc32(b)) >>> 0;
+const le32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+/* WaveX OTA page: A5 5A page(LE16) 1024 bytes (FF padded) CRC32(LE) */
+function otaPage(img, page) { const d = new Uint8Array(1024).fill(0xFF); d.set(img.subarray(page * 1024, Math.min(img.length, (page + 1) * 1024)));
+  return Uint8Array.from([0xA5, 0x5A, page & 255, page >> 8, ...d, ...le32(crc32done(d))]); }
+const otaStart = img => lkFrame("U", 0, [...le32(img.length), ...le32(crc32done(img))]);
+/* reply = ACK (06) + n bytes, or NAK (15) + reason; anything before the ACK/NAK byte is skipped */
+async function lkReply(link, n, ms) { const end = performance.now() + ms;
+  for (;;) { const left = end - performance.now(); if (left <= 0) return { ok: false, why: "timeout" };
+    const b = await link.read(1, left); if (!b.length) return { ok: false, why: "timeout" };
+    if (b[0] === 0x06) { const d = n ? await link.read(n, Math.max(300, end - performance.now())) : new Uint8Array(0); return d.length === n ? { ok: true, data: d } : { ok: false, why: "short" }; }
+    if (b[0] === 0x15) { const w = await link.read(1, 200); return { ok: false, nak: true, why: w.length ? String.fromCharCode(w[0]) : "?" }; } } }
+/* config v3 record (340 bytes, ub_core.h UbSettings), read in CRC-checked chunks: C <offset> <length> */
+const CFG_LEN = 340;
+async function cfgReadBytes(link, total = CFG_LEN, chunk = CFG_CHUNK) { const out = new Uint8Array(total);
+  for (let o = 0; o < total; o += chunk) { const n = Math.min(chunk, total - o); let got = null;
+    for (let t = 0; t < 4 && !got; t++) { link.take(); await link.write(lkFrame("C", o, [n >> 8, n & 255])); const r = await lkReply(link, n + 2, 2500);
+      if (r.ok && crc16(r.data.subarray(0, n)) === ((r.data[n] << 8) | r.data[n + 1])) got = r.data.subarray(0, n);
+      else if (r.nak && r.why === "A") throw new Error("the radio refused the chunked read: flash UV-Beacon32 v__VER__ first"); }
+    if (!got) throw new Error("no answer at settings byte " + o + " (radio in range? Bluetooth BLE still On?)"); out.set(got, o); }
+  return out; }
+
+/* ---- v0.42: Maidenhead 4-10 chars, extras record (target + packet format), GPX route upload ---- */
+function latLonGrid(lat, lon) {   /* v0.45: 10-character locator, same as the firmware's ub_to_grid10 */
+  let x = Math.min(Math.round((lon + 180) * 600000), 360 * 600000 - 1), y = Math.min(Math.round((lat + 90) * 600000), 180 * 600000 - 1); const A = 65, o = [];
+  o.push(A + Math.floor(x / 12000000)); x %= 12000000; o.push(A + Math.floor(y / 6000000)); y %= 6000000;
+  o.push(48 + Math.floor(x / 1200000)); x %= 1200000; o.push(48 + Math.floor(y / 600000)); y %= 600000;
+  o.push(A + Math.floor(x / 50000)); x %= 50000; o.push(A + Math.floor(y / 25000)); y %= 25000;
+  o.push(48 + Math.floor(x / 5000)); x %= 5000; o.push(48 + Math.floor(y / 2500)); y %= 2500;
+  o.push(A + Math.floor(x * 24 / 5000)); o.push(A + Math.floor(y * 24 / 2500)); return String.fromCharCode(...o); }
+function gridLatLon(g) { g = String(g || "").trim().toUpperCase(); if (!/^[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2}([A-X]{2})?)?)?$/.test(g)) return null;
+  let lon = -180 + (g.charCodeAt(0) - 65) * 20 + (+g[2]) * 2, lat = -90 + (g.charCodeAt(1) - 65) * 10 + (+g[3]), w = 2, h = 1;
+  if (g.length >= 6) { w = 5 / 60; h = 2.5 / 60; lon += (g.charCodeAt(4) - 65) * w; lat += (g.charCodeAt(5) - 65) * h; }
+  if (g.length >= 8) { w /= 10; h /= 10; lon += (+g[6]) * w; lat += (+g[7]) * h; }
+  if (g.length >= 10) { w /= 24; h /= 24; lon += (g.charCodeAt(8) - 65) * w; lat += (g.charCodeAt(9) - 65) * h; }
+  return { lat: lat + h / 2, lon: lon + w / 2 }; }
+const EXT_LEN = 32;
+function parseExt(b) { if (!b || b.length !== EXT_LEN) return null; let t = ""; for (let i = 0; i < 11 && b[i]; i++) t += String.fromCharCode(b[i]); return { tgt: t, pkt: b[11] < 3 ? b[11] : 0 }; }
+/* GPX route: trkpt/rtept, at most RT_MAX points, header "UBRT" written last so a cut-off upload is never drawn */
+const RT_SIZE = 0x6000, RT_MAX = 3070;
+function routePoints(xml) { const pts = [], re = /<trkpt\b/.test(xml) ? /<trkpt\b([^>]*)>/g : /<rtept\b([^>]*)>/g; let m;   /* track points, else route points */
+  while ((m = re.exec(xml))) { const la = /\blat\s*=\s*["']([-+0-9.eE]+)["']/.exec(m[1]), lo = /\blon\s*=\s*["']([-+0-9.eE]+)["']/.exec(m[1]);
+    if (la && lo) { const a = parseFloat(la[1]), o = parseFloat(lo[1]); if (Math.abs(a) <= 90 && Math.abs(o) <= 180) pts.push([a, o]); } }
+  if (pts.length <= RT_MAX) return pts; const out = []; for (let i = 0; i < RT_MAX; i++) out.push(pts[Math.round(i * (pts.length - 1) / (RT_MAX - 1))]); return out; }
+function routeBytes(pts) { if (pts.length < 2) throw new Error("the GPX file has fewer than 2 track/route points"); const n = Math.min(pts.length, RT_MAX), b = new Uint8Array(16 + n * 8), dv = new DataView(b.buffer);
+  for (let i = 0; i < n; i++) { dv.setInt32(16 + i * 8, Math.round(pts[i][0] * 600000), true); dv.setInt32(20 + i * 8, Math.round(pts[i][1] * 600000), true); }
+  const k = crc16(b.subarray(16)); b.set([85, 66, 82, 84, 1], 0); dv.setUint32(8, n, true); dv.setUint16(12, k, true); return b; }
+function routeChunks(b) { const out = []; for (let o = 16; o < b.length;) { const e = Math.min(b.length, o + 128, (o & ~255) + 256); out.push([o, b.subarray(o, e)]); o = e; } out.push([0, b.subarray(0, 16)]); return out; }
+async function routeUpload(link, b, prog) { if (!(await lkAck(link, lkFrame("E", 0, []), 8000))) throw new Error("the radio refused to clear the route area (flash v__VER__ first)");
+  const ch = routeChunks(b); let i = 0; for (const [o, d] of ch) { if (!(await lkAck(link, lkFrame("P", o, Array.from(d)), 2500))) throw new Error("route chunk at byte " + o + " refused"); if (prog) prog(++i / ch.length); } return ch.length; }
+const SYMS = ["/>", "/v", "/u", "/k", "/<", "/b", "/[", "/R", "/s", "/O", "/-", "/;"];
+/* SSID meanings: the APRS SSID recommendations (aprs.org), shortened */
+const SYM_NM = ["Car", "Van", "Truck", "Pickup", "Motorcycle", "Bicycle", "Jogger", "RV/Camper", "Boat", "Balloon", "House", "Portable"];
+const SSID_HELP = ["primary / fixed station", "generic additional (digi, mobile, WX)", "generic additional (digi, mobile, WX)", "generic additional (digi, mobile, WX)", "generic additional (digi, mobile, WX)",
+  "other networks (D-STAR, smartphones / apps)", "special activity, satellites, camping, 6 m", "handheld / portable", "boats, RVs, second mobile", "primary mobile",
+  "internet, iGates, Winlink, EchoLink", "balloons, aircraft, spacecraft", "one-way trackers, APRStt, telemetry", "weather stations", "truckers", "generic additional"];
+function parseCfg(b) { if (b.length !== CFG_LEN) return null; const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), str = (o, n) => { let s = ""; for (let i = o; i < o + n && b[i]; i++) s += String.fromCharCode(b[i]); return s; };
+  const prof = b[8] & 3, P = k => { const o = 36 + k * 50; return { name: str(o, 8), sym: String.fromCharCode(b[o + 8], b[o + 9]), ssid: b[o + 10], radius: b[o + 11], power: b[o + 12], comment: str(o + 14, 36) }; };
+  const Z = k => { const o = k < 2 ? 236 + k * 12 : 288 + (k - 2) * 12; return { lat: dv.getInt32(o, true), lon: dv.getInt32(o + 4, true), radius: b[o + 8], set: b[o + 9], name: k < 2 ? ["Home", "Work"][k] : str(312 + (k - 2) * 13, 13) }; };
+  const c = { call: str(0, 8), prof, freq: b[9], path: b[10], telCse: b[11], telAlt: b[12], batt: b[13], miniv: b[14], stand: b[15], cdeg: b[16], ckmh: b[17], csma: b[18], txd: b[19],
+    theme: b[20], disp: b[21], bright: b[22], h12: b[23], tz: dv.getInt8(24), imperial: b[25], lowb: b[26], eco: b[27], gpx: b[28], keylock: b[29], customF: dv.getUint32(32, true),
+    compass: b[286], auto: b[338], profiles: [0, 1, 2, 3].map(P), zones: [0, 1, 2, 3].map(Z) };
+  const a = c.profiles[prof]; Object.assign(c, { ssid: a.ssid, sym: a.sym, power: a.power, comment: a.comment, z3: c.zones[2].name, z4: c.zones[3].name });   /* v0.4 names */
+  return c; }
+const BS = { CALL: 1, SSID: 2, FREQ: 3, CFREQ: 4, AUTOB: 5, SYM: 6, PROF: 7, UNITS: 8, THEME: 9, PATH: 10, POWER: 11, COMMENT: 12, ZONE: 13, ZNAME: 14,
+  PNAME: 15, BATT: 16, TELCSE: 17, TELALT: 18, RADIUS: 19, MINIV: 20, STAND: 21, CDEG: 22, CKMH: 23, CSMA: 24, TXD: 25, COMPASS: 26, DISP: 27, BRIGHT: 28, TZ: 29, H12: 30,
+  LOWB: 31, ECO: 32, GPX: 33, KEYLOCK: 34, TARGET: 35, PKTF: 36 };
+const txt = s => Array.from(s, ch => ch.charCodeAt(0) & 0x7F);
+/* the Remote Control tree: the radio's 6 Menu groups; every field of the config record has a place and a BLE setter */
+const OFFON = [[0, "Off"], [1, "On"]], rng = (a, b, st, f) => { const o = []; for (let v = a; v <= b; v += st) o.push([v, f(v)]); return o; };
+const STAND_L = ["Off", "15 min", "30 min", "60 min", "2 h", "4 h", "6 h", "8 h", "10 h", "12 h", "18 h", "24 h"];
+const TZ_L = rng(-24, 28, 1, v => "UTC" + (v ? (v < 0 ? "-" : "+") + Math.floor(Math.abs(v) / 2) + (Math.abs(v) & 1 ? ":30" : "") : ""));
+const PF = k => [   /* per profile */
+  { k: "profiles." + k + ".name", lab: "Profile name", t: "txt", max: 7, bs: BS.PNAME },
+  { k: "profiles." + k + ".ssid", lab: "SSID", t: "sel", o: SSID_HELP.map((h, i) => [i, i + " \u2013 " + h]), bs: BS.SSID },
+  { k: "profiles." + k + ".sym", lab: "APRS symbol", t: "sym", bs: BS.SYM },
+  { k: "profiles." + k + ".power", lab: "TX power", t: "sel", o: [[0, "0.1W"], [1, "0.4W"], [2, "1.6W"], [3, "6.4W"], [4, "Max"]], bs: BS.POWER },
+  { k: "profiles." + k + ".radius", lab: "Move radius", t: "sel", o: [[0, "50 m"], [1, "100 m"], [2, "200 m"], [3, "300 m"], [4, "500 m"], [5, "1 km"]], bs: BS.RADIUS },
+  { k: "profiles." + k + ".comment", lab: "Comment", t: "txt", max: 35, bs: BS.COMMENT, wide: 1 }];
+const ZF = k => [   /* per privacy zone */
+  ...(k >= 2 ? [{ k: "zones." + k + ".name", lab: "Name", t: "txt", max: 12, zone: k }] : []),
+  { k: "zones." + k + ".radius", lab: "Radius", t: "sel", o: [[0, "Off"], [1, "250 m"], [2, "500 m"], [3, "1 km"], [4, "2 km"]], zone: k },
+  { k: "zones." + k + ".grid", lab: "Locator (4-10)", t: "grid", zone: k },
+  { k: "zones." + k + ".clr", lab: "Clear position", t: "clr", zone: k },
+  { k: "zones." + k + ".set", lab: "Position set", t: "sel", o: OFFON, zone: k },
+  { k: "zones." + k + ".lat", lab: "Latitude (deg)", t: "deg", zone: k },
+  { k: "zones." + k + ".lon", lab: "Longitude (deg)", t: "deg", zone: k }];
+const CFG_UI = [
+  { g: "IDENTITY & SYMBOL", f: [{ k: "call", lab: "Callsign", t: "txt", max: 6, bs: BS.CALL }, { k: "prof", lab: "Active profile", t: "sel", o: [[0, "1"], [1, "2"], [2, "3"], [3, "4"]], bs: BS.PROF },
+      { k: "batt", lab: "Append battery", t: "sel", o: OFFON, bs: BS.BATT }], sub: [0, 1, 2, 3].map(k => ({ g: "Profile " + (k + 1), f: PF(k) })) },
+  { g: "BEACONING & RADIO", f: [{ k: "auto", lab: "Auto beacon", t: "sel", o: OFFON, bs: BS.AUTOB },
+      { k: "freq", lab: "Frequency", t: "sel", o: [[0, "EU 144.800"], [1, "EU70 432.500"], [2, "ITU2 144.390"], [3, "ITU3 144.640"], [4, "ITU3 144.660"], [5, "Custom"]], bs: BS.FREQ },
+      { k: "customF", lab: "Custom kHz", t: "khz", bs: BS.CFREQ }, { k: "path", lab: "Path", t: "sel", o: [[0, "WIDE1,WIDE2"], [1, "WIDE1-1"], [2, "WIDE2-1"], [3, "Direct"]], bs: BS.PATH },
+      { k: "telCse", lab: "Send CSE/SPD", t: "sel", o: OFFON, bs: BS.TELCSE }, { k: "telAlt", lab: "Send altitude", t: "sel", o: OFFON, bs: BS.TELALT },
+      { k: "miniv", lab: "Min interval", t: "sel", o: [[0, "30 s"], [1, "60 s"]], bs: BS.MINIV }, { k: "stand", lab: "Standstill", t: "sel", o: STAND_L.map((l, i) => [i, l]), bs: BS.STAND },
+      { k: "cdeg", lab: "Corner angle", t: "sel", o: [[0, "Off"], [20, "20 deg"], [30, "30 deg"], [45, "45 deg"], [60, "60 deg"]], bs: BS.CDEG },
+      { k: "ckmh", lab: "Corner min speed", t: "sel", o: rng(5, 50, 5, v => v + " km/h"), bs: BS.CKMH }, { k: "csma", lab: "Busy lockout", t: "sel", o: OFFON, bs: BS.CSMA },
+      { k: "txd", lab: "TX delay", t: "sel", o: [[0, "150 ms"], [1, "300 ms"], [2, "500 ms"]], bs: BS.TXD },
+      { k: "ext.pkt", lab: "Packet format", t: "sel", o: [[0, "Uncompressed"], [1, "Compressed"], [2, "Mic-E"]], bs: BS.PKTF }] },
+  { g: "PRIVACY ZONES", f: [], sub: [0, 1, 2, 3].map(k => ({ g: "Zone " + (k + 1) + (k < 2 ? [" (Home)", " (Work)"][k] : ""), f: ZF(k) })) },
+  { g: "DISPLAY & THEME", f: [{ k: "theme", lab: "Theme", t: "sel", o: [[0, "Auto Sun"], [1, "Dark"], [2, "Night Red"], [3, "Day"]], bs: BS.THEME },
+      { k: "compass", lab: "Compass", t: "sel", o: [[0, "North up"], [1, "Heading up"]], bs: BS.COMPASS },
+      { k: "disp", lab: "Display off", t: "sel", o: [[0, "15 s"], [1, "30 s"], [2, "60 s"], [3, "120 s"], [4, "Never"]], bs: BS.DISP },
+      { k: "bright", lab: "Brightness", t: "sel", o: rng(10, 100, 10, v => v + " %"), bs: BS.BRIGHT }, { k: "tz", lab: "Time zone", t: "sel", o: TZ_L, bs: BS.TZ },
+      { k: "h12", lab: "Clock", t: "sel", o: [[0, "24h"], [1, "12h"]], bs: BS.H12 }, { k: "imperial", lab: "Units", t: "sel", o: [[0, "Metric km/h"], [1, "Imperial mi/mph"]], bs: BS.UNITS }] },
+  { g: "POWER & LOGGING", f: [{ k: "lowb", lab: "Low batt", t: "sel", o: rng(60, 74, 1, v => (v / 10).toFixed(1) + " V"), bs: BS.LOWB },
+      { k: "eco", lab: "Eco GPS", t: "sel", o: OFFON, bs: BS.ECO }, { k: "gpx", lab: "Track log", t: "sel", o: OFFON, bs: BS.GPX }] },
+  { g: "TOOLS & DATA", f: [{ k: "keylock", lab: "Key lock", t: "sel", o: OFFON, bs: BS.KEYLOCK }, { k: "ext.tgt", lab: "Target locator", t: "txt", max: 10, bs: BS.TARGET }], note: "Time &amp; location sync, beacon and restart are the buttons above and below; firmware and GPX have their own sections." }];
+const cfgFields = () => { const out = []; const walk = n => { n.f.forEach(f => out.push(f)); (n.sub || []).forEach(walk); }; CFG_UI.forEach(walk); return out; };
+const cget = (c, k) => k.split(".").reduce((o, p) => (o == null ? o : o[p]), c);
+const cset = (c, k, v) => { const ps = k.split("."), last = ps.pop(); ps.reduce((o, p) => o[p], c)[last] = v; };
+const fid = k => "cf_" + k.replace(/\./g, "_");
+function cfgUiHtml() { const esc = s => s.replace(/&(?!amp;)/g, "&amp;");
+  const fld = f => f.wide ? '<label class="wide">' + f.lab + ' <input id="' + fid(f.k) + '" maxlength="' + f.max + '" class="cmt"> <span class="dim" id="' + fid(f.k) + '_n">35 left</span></label>'
+    : f.t === "clr" ? '<label><button type="button" class="zclr" data-zone="' + f.zone + '">Clear position</button></label>'
+    : f.t === "sym" ? '<label class="wide">APRS symbol <select id="' + fid(f.k) + '" class="symsel">' + SYMS.map((s, i) => '<option value="' + s + '">' + esc(SYM_NM[i]) + " " + esc(s) + "</option>").join("") + '</select><span class="sympick" id="' + fid(f.k) + '_p">' + SYMS.map((s, i) => '<button type="button" class="symopt" data-sym="' + s + '" title="' + esc(s) + '"><span class="symico si' + i + '"></span><span>' + esc(SYM_NM[i]) + ' <code>' + esc(s) + "</code></span></button>").join("") + "</span></label>"
+    : f.t === "grid" ? '<label>' + f.lab + ' <input id="' + fid(f.k) + '" maxlength="10" size="12" placeholder="JO21AB12CD" class="zgrid" data-zone="' + f.zone + '"></label>' : '<label>' + f.lab + " " + (f.t === "sel" ? '<select id="' + fid(f.k) + '">' + f.o.map(([v, l]) => '<option value="' + v + '">' + l + "</option>").join("") + "</select>"
+    : '<input id="' + fid(f.k) + '"' + (f.t === "txt" ? ' maxlength="' + f.max + '" size="12"' : f.t === "deg" ? ' type="number" step="0.00001" min="-90" max="180"' : ' type="number" min="144000" max="450000"') + ">") + "</label>";
+  const node = (n, top) => '<details class="' + (top ? "grp" : "sub") + '"><summary>' + esc(n.g) + '</summary><div class="cfgrid">' + n.f.map(fld).join("") + "</div>" + (n.note ? '<p class="dim">' + n.note + "</p>" : "") + (n.sub || []).map(s => node(s, false)).join("") + (n.g === "IDENTITY & SYMBOL" ? '<p class="dim">SSID: the number after your callsign (e.g. DC7LR-7). It tells other stations what kind of station you are, following the APRS SSID recommendations (aprs.org). For the UV-32, 7 suits a handheld / portable and 9 a car.</p>' : "") + (n.g === "PRIVACY ZONES" ? '<p class="dim">Tip: type a Maidenhead locator in the manual position box above and use it for a zone with the radio\'s "grid" item.</p>' : "") + "</details>";
+  return CFG_UI.map(n => node(n, true)).join(""); }
+function cmtLeft(s) { return 35 - String(s || "").length; }   /* firmware limit: 35 characters (UbProfile.comment[36]) */
+function symSync() { document.querySelectorAll("select.symsel").forEach(s => { const p = $(s.id + "_p"); if (p) p.querySelectorAll(".symopt").forEach(b => b.classList.toggle("on", b.dataset.sym === s.value)); }); }
+function cfgShow(c) { setTimeout(symSync, 0); for (const f of cfgFields()) { const e = $(fid(f.k)); if (!e) continue; const v = cget(c, f.k);
+    if (f.t === "grid") { const z = c.zones[f.zone]; e.value = z && z.set ? latLonGrid(z.lat / 600000, z.lon / 600000) : ""; e.style.borderColor = ""; continue; }
+    e.value = f.t === "deg" ? (v / 600000).toFixed(5) : f.t === "khz" ? Math.round(v / 100) : v; } }
+function cfgForm(base) { const c = structuredClone(base); for (const f of cfgFields()) { const e = $(fid(f.k)); if (!e || f.t === "grid" || f.t === "clr" || (f.k.startsWith("ext.") && !c.ext)) continue; const s = e.value;
+    cset(c, f.k, f.t === "txt" || (f.t === "sel" && typeof cget(base, f.k) === "string") ? s : f.t === "deg" ? Math.round(parseFloat(s || "0") * 600000) : f.t === "khz" ? (parseInt(s, 10) || 0) * 100 : parseInt(s, 10) || 0); }
+  c.call = c.call.trim().toUpperCase(); return c; }
+/* frames that write c (only what differs from prev, everything if prev is null); profile fields go to their profile, active profile last */
+function cfgFrames(c, prev = null) { const f = [], ch = k => !prev || cget(prev, k) !== cget(c, k), enc = (fd, v) => fd.t === "txt" ? txt(v) : fd.k.endsWith(".sym") ? [SYMS.indexOf(v)] : fd.t === "khz" ? le32(v) : [v & 255];
+  const pf = cfgFields().filter(x => x.k.startsWith("profiles."));   /* v0.42: ext.* only when the radio sent its extras */
+  for (let k = 0; k < 4; k++) { const d = pf.filter(x => x.k.startsWith("profiles." + k + ".") && ch(x.k) && !(x.k.endsWith(".sym") && SYMS.indexOf(cget(c, x.k)) < 0) && !(x.k.endsWith(".name") && !cget(c, x.k)));
+    if (d.length) { f.push([BS.PROF, k]); d.forEach(x => f.push([x.bs, ...enc(x, cget(c, x.k))])); } }
+  f.push([BS.PROF, c.prof]);
+  for (const x of cfgFields()) { if (!x.bs || x.k.startsWith("profiles.") || x.k === "prof" || (x.k.startsWith("ext.") && !c.ext) || !ch(x.k)) continue; if (x.k === "call" && !c.call) continue; if (x.k === "customF" && !c.customF) continue; f.push([x.bs, ...enc(x, cget(c, x.k))]); }
+  for (let k = 0; k < 4; k++) { const z = c.zones[k], p = prev && prev.zones[k];
+    if (!p || z.radius !== p.radius || z.set !== p.set || z.lat !== p.lat || z.lon !== p.lon) f.push([BS.ZONE, k, z.radius, z.set, ...le32(z.lat), ...le32(z.lon)]);
+    if (k >= 2 && (!p || z.name !== p.name)) f.push([BS.ZNAME, k, ...txt(z.name)]); }
+  return f.map(d => lkFrame("W", 0, d)); }
+async function lkAck(link, frame, ms = 1500) { for (let t = 0; t < 3; t++) { link.take(); await link.write(frame); const r = await lkReply(link, 0, ms); if (r.ok) return true; if (r.nak) return false; } return false; }
+/* v0.41 time + position sync: T utc(u32 LE) flags(1 time, 2 position) lat lon (i32 LE, 1e-6 degree) */
+function syncFrame(utc, pos) { const d = [...le32(utc >>> 0)]; if (pos) d.push(3, ...le32(Math.round(pos.lat * 1e6)), ...le32(Math.round(pos.lon * 1e6))); else d.push(1); return lkFrame("T", 0, d); }
+function gridToLatLon(g) { return gridLatLon(g); }   /* v0.45: 4, 6, 8 or 10 characters */
+function parsePos(s) { s = (s || "").trim(); if (!s) return null; const g = gridToLatLon(s); if (g) return g;
+  const m = s.match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/); if (!m) return null; const lat = +m[1], lon = +m[2]; return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null; }
+function syncMsg(res, src) { const t = res & 1 ? "time set" : res & 2 ? "time kept (the radio has live GPS time)" : "", p = res & 4 ? "position set" : res & 8 ? "position kept (the radio has a live GPS fix)" : "";
+  return [t, p].filter(Boolean).join(", ") + (src === 3 ? " - clock source: GPS" : src === 1 ? " - clock source: this computer until GPS returns" : ""); }
+async function blePos() { const man = typeof document !== "undefined" && $("syncMan") ? parsePos($("syncMan").value) : null;
+  if (typeof navigator !== "undefined" && navigator.geolocation) { try { const p = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000, maximumAge: 600000 }));
+      return { lat: p.coords.latitude, lon: p.coords.longitude, from: "browser" }; } catch (e) { log("location: " + (e.message || "denied") + (man ? ", using the manual position" : "")); } }
+  return man ? Object.assign(man, { from: "manual" }) : null; }
+async function bleSync(link, withPos) { const pos = withPos ? await blePos() : null, utc = Math.floor(Date.now() / 1000);
+  link.take(); await link.write(syncFrame(utc, pos)); const r = await lkReply(link, 2, 2500);
+  if (!r.ok) throw new Error(r.nak ? "radio refused the sync (" + r.why + ")" : "no answer to the time sync");
+  return { res: r.data[0], src: r.data[1], pos, utc, text: syncMsg(r.data[0], r.data[1]) + (withPos && !pos ? " - no location (allowed in the browser? or type a locator)" : "") }; }
+let ble = null, bleRebooting = false;
+const REBOOT_MSG = '<span class="ok">The radio is restarting.</span> Bluetooth is Off after every restart: on the radio switch it back on (<b>Settings &rarr; TOOLS &amp; DATA &rarr; Bluetooth BLE</b>), then press <b>Connect Bluetooth</b> again.';
+function bleUi(on) { ["btnRtUp", "btnRtClr", "btnBleOff", "btnBleFlash", "btnBleGpx", "btnCfgRead", "btnCfgWrite", "btnBeacon", "btnReboot", "btnSync", "btnSyncT"].forEach(id => { $(id).disabled = !on; }); $("btnBle").disabled = on; }
+async function bleConnect() {
+  if (!navigator.bluetooth) { $("bst").innerHTML = '<span class="bad">No Web Bluetooth in this browser: use Chrome or Edge.</span>'; return; }
+  const l = new BleLink(); try { $("bst").textContent = "choose the radio..."; await l.open(); } catch (e) { $("bst").textContent = e.name === "NotFoundError" ? "not connected" : e.message; return; }
+  ble = l; bleRebooting = false; let v = null; for (let t = 0; t < 8 && !v; t++) { l.take(); await l.write(lkFrame("V", 0, [])); const r = await lkReply(l, 12, 1500); if (r.ok && r.data[0] === 0x55 && r.data[1] === 0x42) v = [6, ...r.data]; }
+  l.dev.addEventListener("gattserverdisconnected", () => { ble = null; bleUi(false); if (bleRebooting) { $("bst").textContent = "disconnected (radio restarting)"; $("cfst").innerHTML = REBOOT_MSG; } else $("bst").textContent = "disconnected"; });
+  bleUi(true); $("bst").innerHTML = v ? '<span class="ok">linked: UV-Beacon32 v' + v[3] + "." + v[4] + "</span>" : '<span class="warn">connected, radio not answering yet (Bluetooth BLE On? it is matching the speed)</span>'; log("BLE " + (l.dev.name || "device") + (v ? " linked" : " connected"));
+  if (v && $("syncAuto").checked) { try { const s = await bleSync(l, false); $("syst").innerHTML = '<span class="ok">' + s.text + "</span>"; } catch (e) { $("syst").textContent = e.message; } } }
+async function bleFlash() {
+  if (!ble) return; if (!$("agree").checked) { $("bfst").textContent = "Tick the box in step 1 first."; return; }
+  let img; try { img = mapImage(); } catch (e) { $("bfst").textContent = e.message; return; }
+  const np = Math.ceil(img.length / 1024); $("btnBleFlash").disabled = true;
+  try { let restarts = 0, done = 0;
+    ble.take(); await ble.write(otaStart(img)); const r = await lkReply(ble, 0, 2500);
+    if (!r.ok) throw new Error(r.why === "B" ? "battery too low (< 7.2 V)" : "radio refused the update");
+    for (;;) { const ln = await ble.line(15000); if (ln === null) throw new Error("radio stopped asking for pages");
+      if (ln === "D") break; if (ln === "E") { if (++restarts > 2) throw new Error("image check failed 3 times"); log("BLE update: image check failed, starting again"); continue; }
+      if (!/^N[0-9A-F]{3}$/.test(ln)) continue; const pg = parseInt(ln.slice(1), 16); if (pg >= np) continue;
+      await ble.write(otaPage(img, pg)); done = Math.max(done, pg + 1); $("bprog").value = done / np; $("bfst").textContent = "Page " + done + " / " + np; }
+    $("bfst").innerHTML = '<span class="ok">Done: the radio restarts into the new firmware.</span>'; log("BLE flash: " + np + " pages");
+  } catch (e) { $("bfst").innerHTML = '<span class="bad">' + e.message + "</span>"; log("BLE flash error: " + e.message); }
+  finally { $("btnBleFlash").disabled = !ble; } }
+let cfgLast = null;
+async function cfgRead() { const c = parseCfg(await cfgReadBytes(ble)); if (!c) throw new Error("settings garbled");
+  try { c.ext = parseExt(await extReadBytes(ble)); } catch (e) { c.ext = null; log("extras: " + e.message); }   /* v0.41 radios: no extras */
+  cfgLast = c; return c; }
+async function extReadBytes(link) { link.take(); await link.write(lkFrame("C", CFG_LEN, [0, EXT_LEN])); const r = await lkReply(link, EXT_LEN + 2, 2500);
+  if (r.ok && crc16(r.data.subarray(0, EXT_LEN)) === ((r.data[EXT_LEN] << 8) | r.data[EXT_LEN + 1])) return r.data.subarray(0, EXT_LEN); throw new Error("no target/packet-format record (radio older than v0.42)"); }
+const linkLost = e => /GATT|disconnected|NetworkError|not connected/i.test(e && e.message || "");
+async function cfgAct(f) { try { if (!ble) throw new Error("not connected"); $("cfst").textContent = "..."; await f(); }
+  catch (e) { if (bleRebooting) { $("cfst").innerHTML = REBOOT_MSG; return; }
+    $("cfst").innerHTML = linkLost(e) ? '<span class="warn">Bluetooth link lost: press Connect Bluetooth again (radio: Bluetooth BLE On).</span>' : '<span class="bad">' + e.message + "</span>"; log("BLE: " + e.message); } }
+async function bleReboot() { bleRebooting = true; $("cfst").textContent = "restarting...";
+  try { await lkAck(ble, lkFrame("X", 0, [2]), 2000); } catch (e) { /* the radio drops the link while restarting: expected */ }
+  $("cfst").innerHTML = REBOOT_MSG; log("BLE: radio restarting"); setTimeout(() => { if (ble) ble.close(); }, 1500); }
+/* ---- offline map previews, drawn from the real UBM3 packs (same decoding as ub_map_line / ub_map_place) ---- */
+const MAP_COL = { 1: "#9aa4b2", 2: "#2f7d3a", 3: "#e07a2a", 4: "#e2c04a", 5: "#6b7380" };
+function ubmLayers(p) { const h = parseUbm(p); if (!h) return null; const dv = new DataView(p.buffer, p.byteOffset, p.byteLength), out = [];
+  for (let i = 0; i < h.nlayers; i++) { const e = 48 + i * 8; out.push({ type: p[e], count: dv.getUint16(e + 2, true), off: dv.getUint32(e + 4, true) }); } return { h, dv, out }; }
+function mapThumbSvg(p, size = 104) { const L = ubmLayers(p); if (!L) return ""; const { h, dv, out } = L, sc = size / Math.max(h.w, h.h), ox = (size - h.w * sc) / 2, oy = (size - h.h * sc) / 2;
+  const X = x => (ox + x * sc).toFixed(1), Y = y => (oy + (h.h - y) * sc).toFixed(1); let svg = "";
+  for (const ly of out.sort((a, b) => (a.type === 1) - (b.type === 1))) { let o = ly.off; const end = h.len;
+    if (ly.type === 6) { for (let i = 0; i < ly.count && o + 6 <= end; i++) { const x = dv.getInt16(o, true), y = dv.getInt16(o + 2, true), rank = p[o + 4], n = p[o + 5]; o += 6 + n;
+        if (rank <= 1) svg += '<circle cx="' + X(x) + '" cy="' + Y(y) + '" r="1.6" fill="#fff"/>'; } continue; }
+    let d = ""; for (let i = 0; i < ly.count && o + 6 <= end; i++) { let n = dv.getUint16(o, true), x = dv.getInt16(o + 2, true), y = dv.getInt16(o + 4, true); o += 6; d += "M" + X(x) + " " + Y(y);
+      while (--n > 0 && o + 2 <= end) { const dx = dv.getInt8(o); if (dx === -128) { x += dv.getInt16(o + 1, true); y += dv.getInt16(o + 3, true); o += 5; } else { x += dx; y += dv.getInt8(o + 1); o += 2; } d += "L" + X(x) + " " + Y(y); } }
+    if (d) svg += '<path d="' + d + '" fill="none" stroke="' + (MAP_COL[ly.type] || "#888") + '" stroke-width="' + (ly.type === 1 ? 1.1 : ly.type === 3 ? 1 : 0.6) + '" stroke-linejoin="round"/>'; }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + size + " " + size + '" width="' + size + '" height="' + size + '">' + svg + "</svg>"; }
+function mapThumbs() { const list = [MAPS.packs.find(p => p.tier === 0), ...MAPS.packs.filter(p => p.tier === 1)].filter(Boolean);
+  return list.map(p => ({ code: p.code, name: p.name, tier: p.tier, svg: mapThumbSvg(b64bytes(p.b64)) })); }
+if (typeof document !== "undefined") {
+  $("imginfo").textContent = FW.len + " bytes, " + Math.ceil(FW.len / PKG) + " blocks, CRC 0x" + FW.crc.toString(16).toUpperCase();
+  if (!("serial" in navigator)) { $("st").innerHTML = '<span class="bad">This browser has no Web Serial: use Chrome or Edge on a computer.</span>'; $("btnFlash").disabled = $("btnGpx").disabled = true; }
+  $("btnFlash").onclick = flash; $("btnGpx").onclick = gpx;
+
+  $("blecfg").innerHTML = cfgUiHtml();
+  $("btnBle").onclick = bleConnect; $("btnBleOff").onclick = async () => { if (ble) { try { await ble.write(lkFrame("Q", 0, [])); } catch (e) {} await ble.close(); } ble = null; bleUi(false); $("bst").textContent = "not connected"; };
+  const tab = t => { document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.id === "tab-" + t)); document.querySelectorAll(".tabbtn").forEach(x => x.classList.toggle("on", x.dataset.tab === t)); };
+  document.querySelectorAll(".tabbtn").forEach(b => b.onclick = () => { tab(b.dataset.tab); history.replaceState(null, "", "#" + b.dataset.tab); });
+  if (/^#(overview|flash|setup|data|manual)$/.test(location.hash)) tab(location.hash.slice(1));
+  $("btnBleFlash").onclick = bleFlash; $("btnBleGpx").onclick = () => gpxRun(ble, "bgst", "bgprog", false);
+  $("btnCfgRead").onclick = () => cfgAct(async () => { cfgShow(await cfgRead()); $("cfst").innerHTML = '<span class="ok">read ' + CFG_LEN + " bytes in " + Math.ceil(CFG_LEN / CFG_CHUNK) + " checked chunks</span>"; });
+  $("btnCfgWrite").onclick = () => cfgAct(async () => { if (!cfgLast) throw new Error("Read from radio first, then change and save.");
+    const c = cfgForm(cfgLast), fr = cfgFrames(c, cfgLast); let bad = 0; for (const f of fr) if (!(await lkAck(ble, f))) bad++;
+    if (!(await lkAck(ble, lkFrame("S", 0, [])))) throw new Error("save failed"); cfgLast = c;
+    $("cfst").innerHTML = bad ? '<span class="warn">saved, ' + bad + " value(s) refused (check callsign / kHz / names)</span>" : '<span class="ok">saved on the radio (' + fr.length + " values)</span>"; });
+  $("btnBeacon").onclick = () => cfgAct(async () => { $("cfst").textContent = (await lkAck(ble, lkFrame("X", 0, [1]), 4000)) ? "beacon sent" : "refused"; });
+  $("btnReboot").onclick = () => cfgAct(bleReboot);
+  const doSync = wp => async () => { try { if (!ble) throw new Error("not connected"); $("syst").textContent = wp ? "getting the location..." : "..."; const r = await bleSync(ble, wp);
+      $("syst").innerHTML = '<span class="ok">' + r.text + "</span>" + (r.pos ? " (" + r.pos.lat.toFixed(4) + ", " + r.pos.lon.toFixed(4) + ", " + r.pos.from + ")" : ""); log("BLE sync: " + r.text); }
+    catch (e) { $("syst").innerHTML = '<span class="bad">' + e.message + "</span>"; } };
+  $("btnRtUp").onclick = async () => { try { if (!ble) throw new Error("not connected"); const f = $("rtFile").files[0]; if (!f) throw new Error("pick a .gpx file first");
+      const b = routeBytes(routePoints(await f.text())); $("rtst").textContent = "uploading " + ((b.length - 16) / 8) + " points...";
+      const n = await routeUpload(ble, b, v => $("rtprog").value = v); $("rtst").innerHTML = '<span class="ok">route stored (' + ((b.length - 16) / 8) + " points, " + n + " chunks)</span>"; log("BLE route: " + b.length + " bytes"); }
+    catch (e) { $("rtst").innerHTML = '<span class="bad">' + e.message + "</span>"; } };
+  $("btnRtClr").onclick = async () => { try { if (!ble) throw new Error("not connected"); $("rtst").innerHTML = (await lkAck(ble, lkFrame("E", 0, []), 8000)) ? '<span class="ok">route cleared</span>' : '<span class="bad">refused</span>'; } catch (e) { $("rtst").innerHTML = '<span class="bad">' + e.message + "</span>"; } };
+  document.querySelectorAll("input.cmt").forEach(e => { const upd = () => { const n = cmtLeft(e.value), o = $(e.id + "_n"); o.textContent = n + " of 35 left" + (n < 0 ? " (too long)" : ""); o.className = n < 5 ? "warn" : "dim"; }; e.oninput = upd; upd(); });
+  document.querySelectorAll(".sympick").forEach(p => p.onclick = ev => { const b = ev.target.closest(".symopt"); if (!b) return; const s = $(p.id.slice(0, -2)); s.value = b.dataset.sym; symSync(); });
+  document.querySelectorAll("select.symsel").forEach(s => s.onchange = symSync);
+  symSync();
+  document.querySelectorAll("button.zclr").forEach(b => b.onclick = () => { const k = b.dataset.zone;   /* v0.45: clear a zone position (sent on Save) */
+    $(fid("zones." + k + ".set")).value = "0"; $(fid("zones." + k + ".lat")).value = "0.00000"; $(fid("zones." + k + ".lon")).value = "0.00000"; $(fid("zones." + k + ".grid")).value = ""; $("cfst").textContent = "Zone " + (+k + 1) + " position cleared - press Save to radio"; });
+  document.querySelectorAll("input.zgrid").forEach(e => e.oninput = () => { const g = gridLatLon(e.value), k = e.dataset.zone; if (!g) { e.style.borderColor = e.value ? "#c33" : ""; return; } e.style.borderColor = "#3a7";
+    $(fid("zones." + k + ".lat")).value = g.lat.toFixed(5); $(fid("zones." + k + ".lon")).value = g.lon.toFixed(5); $(fid("zones." + k + ".set")).value = "1"; });
+  $("btnSync").onclick = doSync(true); $("btnSyncT").onclick = doSync(false);
+  if (!navigator.bluetooth) $("bst").innerHTML = '<span class="bad">No Web Bluetooth in this browser: use Chrome or Edge.</span>';
+  const st = MAPS.packs.filter(p => p.tier === 1);
+  $("states").innerHTML = st.map(p => '<label><input type="checkbox" value="' + p.code + '"> ' + p.code + " " + p.name + "</label>").join("");
+  try { $("mapthumbs").innerHTML = mapThumbs().map(t => '<div class="thumb" data-code="' + t.code + '" title="' + t.name + '">' + t.svg + "<b>" + (t.tier ? t.code : "DE") + "</b> " + t.name + "</div>").join("");
+    document.querySelectorAll("#mapthumbs .thumb").forEach(d => d.onclick = () => { const code = d.dataset.code, pack = MAPS.packs.find(p => p.code === code);
+      if (pack && pack.tier === 0) document.querySelector('input[name="mapmode"][value="de"]').checked = true;
+      else { document.querySelector('input[name="mapmode"][value="states"]').checked = true; const cb = document.querySelector('#states input[value="' + code + '"]');
+        if (cb) { if (!cb.checked && mapCodes().length >= 4) { $("mapmsg").style.display = ""; $("mapmsg").textContent = "Maximum 4 Bundeslaender - deselect one first."; return; } cb.checked = !cb.checked; } }
+      mapUpdate(); }); } catch (e) { log("map previews: " + e.message); }
+  document.querySelectorAll('input[name="mapmode"]').forEach(e => e.onchange = mapUpdate);
+  document.querySelectorAll("#states input").forEach(e => e.onchange = () => {
+    if (mapCodes().length > 4) { e.checked = false; mapUpdate(); $("mapmsg").style.display = ""; $("mapmsg").textContent = "Maximum 4 Bundeslaender - deselect one first."; return; }
+    mapUpdate(); });
+  $("btnBin").onclick = () => { try { const img = mapImage(), a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([img])); a.download = "uv-beacon32-v" + "__VER__" + ".bin"; a.click(); } catch (e) { log("error: " + e.message); } };
+  mapUpdate();
+}
+if (typeof module !== "undefined") module.exports = { latLonGrid, gpxFetch, lkReadBig, BLE_GPX_CHUNK, GPX_BASE, gridLatLon, parseExt, EXT_LEN, routePoints, routeBytes, routeChunks, RT_MAX, RT_SIZE, cmtLeft, GPX_SECT, MAPS, mapRegion, mapFree, mapTier, mapBudget, parseUbm, selectPacks, mapPreview, buildImage, crc16, scramble, image, gpxPoint, parseSector, sectorHead, buildGpx, packFrame, lkFrame, FW, BLE_SVC, BLE_CHR, BleLink, bleChunks, crc32, crc32done, otaPage, otaStart, parseCfg, cfgFrames, CFG_LEN, SYMS, BS, lkReply, cfgReadBytes, CFG_CHUNK, CFG_UI, cfgFields, cfgUiHtml, cget, syncFrame, gridToLatLon, parsePos, syncMsg, bleSync, mapThumbSvg, mapThumbs, ubmLayers, le32, BLE_PACE_MS, REBOOT_MSG, linkLost };
+</script></body></html>
