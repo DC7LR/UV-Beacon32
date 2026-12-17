@@ -146,6 +146,40 @@ int main(void)
     CHECK(ub_beacon_decide(&c, &s, 5000, DEG(51.0300), DEG(4.0400), 50, 0, z, 2) == UB_B_DIST, "resumes after leaving Home");
     c.radius_m = 1000; CHECK(ub_beacon_decide(&c, &s, 5000, DEG(51.0560), lon0, 50, 90, z, 2) == UB_B_NONE, "1 km radius: 667 m no");
 
+    /* ---- v0.46: corner beacons have their own 8 s hold-off, distance/standstill keep the min interval ---- */
+    CHECK(UB_CORNER_MIN_S == 8u, "corner hold-off is 8 s");
+    { UbBeaconCfg k = { 300, 30, 0, 30, 15 }; UbBeaconState b = { 0 }; int32_t far = DEG(51.0540);   /* ~444 m north */
+      ub_beacon_sent(&b, 2000, lat0, lon0, 90);
+      CHECK(ub_beacon_decide(&k, &b, 2007, lat0, lon0, 50, 135, z, 2) == UB_B_WAIT, "45 deg turn 7 s after a beacon still waits");
+      CHECK(ub_beacon_decide(&k, &b, 2008, lat0, lon0, 50, 135, z, 2) == UB_B_CORNER, "corner fires 8 s after a beacon, inside the 30 s min interval");
+      CHECK(ub_beacon_decide(&k, &b, 2008, lat0, lon0, 50, 60, z, 2) == UB_B_CORNER, "30 deg the other way fires at 8 s");
+      CHECK(ub_beacon_decide(&k, &b, 2010, lat0, lon0, 50, 105, z, 2) == UB_B_WAIT, "15 deg turn inside the window waits");
+      CHECK(ub_beacon_decide(&k, &b, 2010, lat0, lon0, 10, 135, z, 2) == UB_B_WAIT, "slow corner (10 < 15 km/h) inside the window waits");
+      CHECK(ub_beacon_decide(&k, &b, 2015, far, lon0, 50, 90, z, 2) == UB_B_WAIT, "444 m at 15 s: distance still waits for the 30 s min interval");
+      CHECK(ub_beacon_decide(&k, &b, 2015, far, lon0, 50, 135, z, 2) == UB_B_CORNER, "inside the min interval a corner still fires");
+      CHECK(ub_beacon_decide(&k, &b, 2029, far, lon0, 50, 90, z, 2) == UB_B_WAIT, "distance at 29 s waits");
+      CHECK(ub_beacon_decide(&k, &b, 2030, far, lon0, 50, 90, z, 2) == UB_B_DIST, "distance at 30 s");
+      CHECK(ub_beacon_decide(&k, &b, 2030, far, lon0, 50, 135, z, 2) == UB_B_DIST, "after the min interval distance keeps priority over a corner");
+      CHECK(ub_beacon_decide(&k, &b, 2040, lat0, lon0, 50, 135, z, 2) == UB_B_CORNER, "corner after the min interval as before");
+      k.min_iv_s = 60;
+      CHECK(ub_beacon_decide(&k, &b, 2008, lat0, lon0, 50, 135, z, 2) == UB_B_CORNER, "min interval 60 s: corner still at 8 s");
+      CHECK(ub_beacon_decide(&k, &b, 2045, far, lon0, 50, 90, z, 2) == UB_B_WAIT, "min interval 60 s: distance waits 60 s");
+      CHECK(ub_beacon_decide(&k, &b, 2060, far, lon0, 50, 90, z, 2) == UB_B_DIST, "min interval 60 s: distance at 60 s");
+      k.corner_deg = 0;
+      CHECK(ub_beacon_decide(&k, &b, 2008, lat0, lon0, 50, 270, z, 2) == UB_B_WAIT, "corner Off: a 180 deg turn at 8 s waits");
+      CHECK(ub_beacon_decide(&k, &b, 2059, lat0, lon0, 90, 270, z, 2) == UB_B_WAIT, "corner Off: still waiting at 59 s");
+      k.min_iv_s = 30;
+      CHECK(ub_beacon_decide(&k, &b, 2040, lat0, lon0, 50, 270, z, 2) == UB_B_NONE, "corner Off: no corner beacon after the min interval either");
+      CHECK(ub_beacon_decide(&k, &b, 2040, far, lon0, 50, 270, z, 2) == UB_B_DIST, "corner Off: distance beacons unchanged");
+      k.corner_deg = 30;
+      CHECK(ub_beacon_decide(&k, &b, 2008, DEG(51.0200), DEG(4.0400), 50, 135, z, 2) == UB_B_QUIET, "privacy zone beats a corner at 8 s");
+      { UbBeaconState f = { 0 }; CHECK(ub_beacon_decide(&k, &f, 2008, lat0, lon0, 50, 135, z, 2) == UB_B_FIRST, "first fix still beacons first"); }
+      ub_beacon_sent(&b, 2008, lat0, lon0, 135);
+      CHECK(ub_beacon_decide(&k, &b, 2012, lat0, lon0, 50, 180, z, 2) == UB_B_WAIT, "4 s after a corner beacon the next turn waits");
+      CHECK(ub_beacon_decide(&k, &b, 2016, lat0, lon0, 50, 180, z, 2) == UB_B_CORNER, "next corner 8 s after the corner beacon");
+      CHECK(ub_beacon_decide(&k, &b, 2016, lat0, lon0, 50, 150, z, 2) == UB_B_WAIT, "turn measured from the last beacon's course (15 deg)");
+      k.standstill_s = 900; CHECK(ub_beacon_decide(&k, &b, 2008 + 900, lat0, lon0, 0, 135, z, 2) == UB_B_STAND, "standstill still works"); }
+
     /* ---- Auto-Sun ---- */
     uint32_t t1 = ub_unix(2026, 6, 21, 11, 45, 0);
     float e = ub_sun_elev(t1, DEG(51.02), DEG(4.04));

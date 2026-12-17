@@ -33,7 +33,7 @@ import html as H
 import os
 SHOTS = [("tracker", "Tracker", "GPS status, locator, compass rose with course, APRS symbol and the last beacon. Keys: # next screen, * theme (hold: key lock), P1 profile, P2 statistics, OK menu, PTT beacon, Back screen off."),
          ("speedo", "Speedo with altitude profile", "Big speed, trip, moving time, altitude with the last ~29 min profile (20 s per bar), clock, sunrise/sunset."),
-         ("park", "Parking / Back to Car", "Arrow and distance to the saved car position. P2 saves the parking spot (GPS fix needed); 0 switches the goal Car - Zone 1 - Target."),
+         ("park", "Parking / Back to Car", "Arrow and distance to the saved car position. P2 saves the parking spot (GPS fix needed); Down twice clears it; 0 switches the goal Car - Zone 1 - Target."),
          ("target", "Target", "Same arrow and distance to the Maidenhead locator from Menu - TOOLS & DATA - Target locator (4-10 characters)."),
          ("map", "Offline Map", "Up/Down zoom, P1/P2 previous/next state, 2/4/6/8 pan, 0 back to GPS, 5 labels; blue line = uploaded GPX route."),
          ("fm", "FM radio", "FM broadcast radio (87.5-108 MHz): 0 on/off, Up/Down 0.1 MHz, P1/P2 seek, type 945 = 94.5 or 1035 = 103.5, * 1-4 recall preset, * * 1-4 store. Keeps playing on the other screens (FM in the status bar); muted while a beacon goes out."),

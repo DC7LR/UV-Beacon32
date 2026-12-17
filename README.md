@@ -1,7 +1,7 @@
 # UV-Beacon32
 
 **A dedicated APRS-only tracker firmware for the Baofeng UV-32, plus a web flasher and GPX companion.**
-Version 0.45 · GPL-3.0-or-later · © 2026 Alexander Hafner, DC7LR
+Version 0.48.0 · GPL-3.0-or-later · © 2026 Alexander Hafner, DC7LR
 
 > ### Built on WaveX ❤️
 > UV-Beacon32 exists because of **[WaveX](https://wavexradio.com)** (GPL-3.0), the open firmware for the UV-32.
@@ -26,6 +26,23 @@ Version 0.45 · GPL-3.0-or-later · © 2026 Alexander Hafner, DC7LR
 - [External flash map](#external-spi-nor-flash-map-2-mb-chip) · [Roadmap](#roadmap-v2) · [License](#license)
 
 ## What's new
+
+**New in 0.48.0** (everything new since the public release 0.45)
+- **Version numbers with three parts** from now on: 0.48.0. The cable/BLE version reply still carries major.minor only (0.48), so older pages keep working.
+- **Corner beacons work in the car (0.46):** distance and standstill beacons still wait for the min interval (30/60 s), but a corner (Corner angle, above Corner min speed) may beacon already **8 s** after the last beacon. **Corner angle Off** (radio menu or the page: Off / 20 / 30 / 45 / 60°) switches corner beacons off completely.
+- **Calibrated TX power (0.46, 0.47, 0.48.0):** BK4819 register 0x36 = (PA bias << 8) | gain byte, Low / Mid / High = the factory-calibrated bias rows for the frequency. 0.1W = (Low × 9/16) << 8 | 0xD7, 0.4W = (Low × 13/20) << 8 | 0xD7 (0.47: 5/8, measured 0.32 W), 1.6W = (Low × 4/5) << 8 | 0xD7, 6.4W = ((Low + Mid) / 2) << 8 | 0xD7, Max = High << 8 | 0xFF. Measured with v0.47 on the RD106P into a dummy load: 0.13 W / 0.32 W / 1.72 W / 6.09 W / 10.3 W.
+- **Back to Car: clear the Car spot (0.46) with on-screen hint (0.47):** with goal Car and a saved spot, press Down twice (the first press asks, any other key cancels). While a spot is saved the key line reads **P2:park 0:goal DOWNx2:Clr**.
+- Smaller firmware (0.46): no signed 64-bit divide linked, identical code folded.
+
+**New in 0.47**
+- **TX power 0.1 W, 0.4 W and 1.6 W retuned** after the v0.46 hardware measurement (SW-33 Plus / RD106P into a dummy load: Low × 5/8 with gain byte 0xD7 gave 0.35 W on the RD106P; 6.4W 6.4–6.8 W; Max 10.9–11.5 W; the old 0.1W and 0.4W were below the meters' threshold). BK4819 register 0x36 = (PA bias << 8) | gain byte, Low / Mid / High = the factory-calibrated bias rows for the frequency: 0.1W = (Low × 9/16) << 8 | 0xD7, 0.4W = (Low × 5/8) << 8 | 0xD7, 1.6W = (Low × 4/5) << 8 | 0xD7. 6.4W = ((Low + Mid) / 2) << 8 | 0xD7 and Max = High << 8 | 0xFF stay as in 0.46. Please re-measure.
+- **Back to Car: clear hint on screen.** With goal Car and a saved parking spot the key line reads **P2:park 0:goal DOWNx2:Clr**; without a saved spot, or with goal Zone 1 / Target, it stays P2:park 0:Car/Zone/Target. Clearing itself is unchanged (Down twice, first press asks).
+
+**New in 0.46**
+- **Corner beacons work in the car.** Before, the min interval (30/60 s) also blocked corners, so at car speed the distance beacon always came first and turns were cut off. Now distance and standstill beacons still wait for the min interval, but a corner (Corner angle, above Corner min speed) may beacon already **8 s** after the last beacon. Privacy zones still stay silent. **Corner angle Off** (radio menu or the page's Setup tab: Off / 20 / 30 / 45 / 60°) switches corner beacons off completely.
+- **TX power 1.6W and 6.4W lowered** (measured on a UV-32 into a dummy load with v0.45: 1.6W gave 4.8 W, 6.4W gave 8.4 W, Max 10.7 W). BK4819 register 0x36 = (PA bias << 8) | gain byte, with the factory-calibrated bias rows (Low / Mid / High) for the frequency: 1.6W = (Low × 5/8) << 8 | 0xD7, 6.4W = ((Low + Mid) / 2) << 8 | 0xD7. 0.1W (Low/4, 0x57), 0.4W (Low/2, 0x97) and Max (High, 0xFF) are unchanged. The new levels are estimates: please re-measure.
+- **Back to Car: clear the Car spot.** With the goal Car and a saved spot, press Down twice: the first press asks (DOWN again: clear Car), any other key cancels, the second deletes the spot (saved at once) and shows Car spot cleared. Key guide and manual updated.
+- Smaller firmware: no signed 64-bit divide linked any more and identical code folded (lld --icf=safe), so the map budget stays 45,056 bytes.
 
 **New in 0.45**
 - **Fix: FM comes back after a beacon.** Before, the screen still said ON but stayed silent until 0 off / 0 on. Now, after every beacon the radio chip is put to sleep first and the FM chip is set up again from scratch (audio switch, init, stored frequency, speaker).
@@ -100,12 +117,12 @@ Version 0.45 · GPL-3.0-or-later · © 2026 Alexander Hafner, DC7LR
 - **Three screens**, toggled with one key (#): Tracker (0.2 redesign: status bar with callsign-SSID, Bluetooth icon (dim until BLE in v2), GPS icon + satellites, heading in degrees with a mini compass, battery; card with state, time, date and your official APRS symbol; a live compass rose driven by GPS course over ground (the UV-32 has no magnetometer; Heading-up or North-up, dashed when standing still / no fix); the current 6-character Maidenhead locator updated with every fix; speed, coordinates, altitude, frequency, beacons, trip), Speedo (same status bar as Home, huge double-size speed, trip, altitude, time, direction), Parking (one key saves the car position; live distance and arrow back to the car or the Home zone).
 - **Menu (0.2)**: grouped under section headings (Identity & Symbol, Beaconing & Radio, Privacy Zones, Display & Theme, Power & Logging, Tools & Data) with colour accents; OK on a list option opens a subpage with all values (current one marked), P1/P2 still change values inline; a two-line help box under every option explains what it changes (e.g. Send CSE/SPD: course and speed in beacons, 090/045); About page.
 - **Themes**: Dark, Night Red, Day, Auto Sun (solar elevation from GPS time + position, switches at sunrise/sunset with hysteresis). * cycles them on the main screens.
-- **Smart Beaconing**: movement radius 50/100/200/300/500/1000 m, minimum interval 30/60 s, standstill beacon Off/15/30/60 min or 2/4/6/8/10/12/18/24 h, corner pegging (Off/20/30/45/60°) only above a minimum speed (5–50 km/h, default 15).
+- **Smart Beaconing**: movement radius 50/100/200/300/500/1000 m, minimum interval 30/60 s, standstill beacon Off/15/30/60 min or 2/4/6/8/10/12/18/24 h, corner pegging (Off/20/30/45/60°) only above a minimum speed (5–50 km/h, default 15); since 0.46 a corner may beacon 8 s after the last beacon instead of waiting for the minimum interval.
 - **Privacy Zones**: two zones with free-text names (default Home / Work, 12 characters), centre from current GPS, 6-character Maidenhead (e.g. JO21AB) or lat,lon; radius Off/250 m/500 m/1 km/2 km. Automatic beacons are suppressed inside and resume on exit (status QUIET ZONE).
 - **APRS**: AX.25 UI frame, destination APZB32, paths WIDE1-1,WIDE2-1 / WIDE1-1 / WIDE2-1 / direct, uncompressed position, optional CSE/SPD and /A= altitude, editable comment, optional battery voltage (e.g. 7.9V), CRC-16/X.25 FCS, HDLC bit stuffing, NRZI, configurable TX delay (150/300/500 ms of flags) and 3 tail flags. Symbols drawn with the **official APRS pictograms** (aprs.fi symbol set by OH7LZB, [github.com/hessu/aprs-symbols](https://github.com/hessu/aprs-symbols), the sample icons cited by [how.aprs.works/aprs-symbols](https://how.aprs.works/aprs-symbols/)): Car />, Van /v, Truck (18-wheeler) /u, Pickup /k, Motorcycle /<, Bicycle /b, Jogger /[, RV/Camper /R, Boat /s, Balloon /O, House /-, Portable/Campground /; (v1 settings with HT /$ migrate to Portable). tools/mkicons.py converts the official 128 px renders (assets/aprs-symbols/) into 16x16 sprites with up to 3 of the official colours (firmware/ub_icons.h, 912 bytes): 32x32 on the Tracker card, 16x16 as your position on the Map and next to each choice in Menu → APRS symbol. Dark theme lifts black outlines so they stay visible, Day uses the official colours, Night Red turns every colour into a red of the same brightness. The web flasher shows the same 12 official icons.
 - **Units**: Metric (m, km, km/h) or Imperial (ft, yd, mi, mph) for every on-screen distance, altitude and speed (Settings > Display & Theme > Units, OK opens the subpage). The radio packet is unaffected: APRS altitude `/A=` is always feet and CSE/SPD knots.
 - **Frequencies**: EU 144.800, EU 70 cm 432.500, ITU2 144.390, ITU3 144.640 / 144.660, Custom (144–148 / 420–450 MHz only).
-- **TX power** steps 0.1 W / 0.4 W / 1.6 W / 6.4 W / Max: 1.6 W, 6.4 W and Max use the radio's own factory-calibrated Low / Mid / High rows (as WaveX does); 0.1 W and 0.4 W use reduced bias and gain below the Low row. The watt labels are nominal targets – please verify with a power meter / spectrum analyzer and attenuator into a dummy load.
+- **TX power** steps 0.1 W / 0.4 W / 1.6 W / 6.4 W / Max, all from the radio's own factory-calibrated bias rows (as WaveX does): Max = High row; 6.4 W = halfway between the Low and Mid bias; 1.6 W = 4/5, 0.4 W = 13/20 and 0.1 W = 9/16 of the Low bias (v0.47; all four with the Low row's gain byte 0xD7). The watt labels are nominal targets – please verify with a power meter / spectrum analyzer and attenuator into a dummy load.
 - **Busy Channel Lockout (CSMA)** before every packet (default On), up to 5 tries with random back-off.
 - **4 Quick Profiles** Car / Bike / Hike / POTA, each with its own name, symbol, SSID, radius, power and comment (P1 cycles).
 - **Low-battery protection**: below the threshold (6.0–7.4 V, default 6.8 V) automatic beacons stop; manual PTT beacons still work.
@@ -132,7 +149,7 @@ Version 0.45 · GPL-3.0-or-later · © 2026 Alexander Hafner, DC7LR
 | * | quick theme; hold: key lock | (comment editor: space) |
 | PTT short | manual beacon | – |
 | OK | open settings | edit / run item |
-| Up / Down | – | select item (in editors: delete) |
+| Up / Down | Parking (goal Car): Down twice clears the Car spot; Map: zoom | select item (in editors: delete) |
 | P1 / P2 | P1 next profile; P2 Set Parking (Parking screen) or Statistics | change value inline |
 | OK (on a list option) | – | open the value subpage; OK selects, Back cancels |
 | 0 | Parking: goal Car / Zone 1 / Target; Map: back to GPS; Statistics: reset current trip (press twice) | – |
@@ -181,6 +198,7 @@ Text editors use multi-tap (2 = ABC2 …, 1 = -/.1, 0 = space/0). Number editors
 
 - Key 0 switches the goal: Car -> Zone 1 (Home) -> Target. The status bar says TO CAR, TO HOME or TO TARGET.
 - Car: P2 saves your current position as the parking spot (needs a GPS fix). Without a saved spot the screen says No parking saved - P2: Set Parking here.
+- Car: Down twice clears the saved parking spot (the first press shows DOWN again: clear Car, any other key cancels; then Car spot cleared). While a spot is saved and the goal is Car, the key line shows P2:park 0:goal DOWNx2:Clr.
 - Home: the centre of privacy zone 1 (set it in Menu - PRIVACY ZONES). Not set: Zone 1 not set.
 - Target: any 4-10 character locator from Menu - TOOLS & DATA - Target (or the page). It shows TARGET and the locator; not set: No target set.
 - The arrow points to the goal and the distance is shown below it. While you move, the arrow is relative to your direction of travel (arrow = ahead); standing still it is north-up (N up).
@@ -274,7 +292,7 @@ Generated from the firmware (labels and help lines as on the radio).
 | Move radius | Beacon after moving this far (Smart Beaconing). |
 | Min interval | Shortest time between two automatic beacons. |
 | Standstill | Beacon when standing still every 15 min to 24 h or Off |
-| Corner angle | Extra beacon when you turn more than this angle. |
+| Corner angle | Turn beacon (8 s after the last one). Off = no turns. |
 | Corner min | Turn beacons only above this speed (no GPS jitter). |
 | Busy lockout | Listen before TX and wait while the channel is busy. |
 | TX delay | Flag preamble before data so receivers can lock on. |

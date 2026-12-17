@@ -42,18 +42,13 @@ details.sub>.cfgrid label.wide input.cmt{flex:1;min-width:200px}
 <p><button id="btnBle">Connect Bluetooth</button> <button id="btnBleOff" disabled>Disconnect</button> <span id="bst">not connected</span></p>
 <p class="dim">The connection stays open while you switch tabs: steps 3, 4, 5, 7 and 8 use it.</p></div>
 <section class="tab on" id="tab-overview">
-<div class="card newbox"><h2>✨ New in 0.45</h2><div class="grid3">
-<div class="feat"><b>📻 FM radio</b><p>The radio's FM broadcast chip, 87.5&ndash;108.0 MHz: 0.1 MHz tuning, seek, direct entry, 4 presets (kept after power-off), signal bar. Keeps playing on the other screens; muted automatically while a beacon goes out. Volume = volume knob.</p></div>
-<div class="feat"><b>🎛️ Top knob</b><p>Turn to switch screens (clockwise = next) and to move through the menu. Ignored with locked keys; wakes a dark screen. Menu: Knob Screens / Off.</p></div>
-<div class="feat"><b>🛠️ Fixes in 0.45</b><ul>
-<li>FM music comes back by itself after every beacon.</li>
-<li>Bluetooth GPX download works (data read in small pieces, retried).</li>
-<li>Zone locators shown and edited with all 10 characters; empty + OK clears a zone position (also here on the page).</li>
-<li>Up/Down height and trip distance ignore GPS noise better.</li>
-<li>Track log help: 30,600 points. Status bar: gap between FM and the voltage.</li></ul></div>
+<div class="card newbox"><h2>✨ New in 0.48.0</h2><p class="dim">Everything new since the last public release v0.45. Version numbers now have three parts (0.48.0).</p><div class="grid3">
+<div class="feat"><b>🧭 Corner beacons</b><p>Normal beacons still keep the min interval (30/60 s), but a turn may send a beacon already <b>8 s</b> after the last one, so curves are drawn cleanly on the map. Corner angle <b>Off</b> / 20 / 30 / 45 / 60&deg; (radio menu and here in Setup): Off = no corner beacons at all.</p></div>
+<div class="feat"><b>📶 Calibrated TX power</b><p>The five steps now give about their labels. Measured on the RD106P with v0.47: 0.1W 0.13 W, 0.4W 0.32 W, 1.6W 1.72 W, 6.4W 6.09 W, Max 10.3 W. All four lower steps use the Low row gain byte 0xD7 with a share of the factory Low bias (0.1W 9/16, 0.4W 5/8 in 0.47, <b>13/20 in 0.48.0</b> to get closer to 0.4 W, 1.6W 4/5); 6.4W = halfway Low/Mid bias, Max = factory High.</p></div>
+<div class="feat"><b>🚗 Back to Car: clear the Car spot</b><p>Goal Car: press <kbd>&darr;</kbd> (Down) twice to delete the saved parking spot. The first press asks (&ldquo;DOWN again: clear Car&rdquo;), any other key cancels; then &ldquo;Car spot cleared&rdquo;. While a spot is saved, the key line shows <b>P2:park 0:goal DOWNx2:Clr</b>.</p></div>
 </div></div>
 <div class="card"><h2>What it does</h2><div class="grid4">
-<div class="feat"><b>🧭 Smart Beaconing</b><p>Beacons by movement radius (50 m&ndash;1 km), min interval 30/60 s, standstill beacon (up to 24 h), corner pegging only above a speed you set (default 30° above 15 km/h).</p></div>
+<div class="feat"><b>🧭 Smart Beaconing</b><p>Beacons by movement radius (50 m&ndash;1 km), min interval 30/60 s, standstill beacon (up to 24 h), corner pegging only above a speed you set (default 30° above 15 km/h), 8 s after the last beacon, or Off.</p></div>
 <div class="feat"><b>📦 Packet format</b><p>Uncompressed (default), compressed (APRS 1.01 ch. 9, base-91) or Mic-E (ch. 10): shorter packets, same comment, altitude and course/speed. Checked against the spec examples and the aprslib decoder.</p></div>
 <div class="feat"><b>🔒 Safe by default</b><p>Callsign N0CALL = transmit locked. Busy-channel lockout (CSMA) before each packet. TX only on 144&ndash;148 / 420&ndash;450 MHz.</p></div>
 <div class="feat"><b>🏠 Privacy Zones</b><p>Two named quiet zones (free text, default Home &amp; Work; 250 m&ndash;2 km), set from GPS, a 4&ndash;10 character Maidenhead locator (e.g. JO21AB12CD, here on the page or on the radio) or lat/lon. No automatic beacons inside, resumes on exit.</p></div>
@@ -135,6 +130,7 @@ __SCREENS__
 <tr><td><kbd>Back</kbd></td><td>Screen off (the first key press only wakes it)</td></tr></table>
 <h3>Parking</h3><table>
 <tr><td><kbd>P2</kbd></td><td>Save the parking position (GPS fix needed)</td></tr>
+<tr><td><kbd>&darr;</kbd> <kbd>&darr;</kbd></td><td>Down twice: <b>clear the saved Car spot</b> (goal Car; the first press asks, any other key cancels)</td></tr>
 <tr><td><kbd>0</kbd></td><td>Goal: Car &rarr; Zone 1 &rarr; Target (Menu &rarr; TOOLS &amp; DATA &rarr; Target locator)</td></tr></table>
 <h3>Map (when a map is loaded)</h3><table>
 <tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Zoom in / out</td></tr>

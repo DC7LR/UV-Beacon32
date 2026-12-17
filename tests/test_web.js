@@ -25,10 +25,10 @@ check(/<gpx version="1.1"/.test(W.buildGpx(pts, "t")) && /<trkseg>/.test(W.build
 const rd = (...p) => fs.readFileSync(path.join(__dirname, "..", ...p), "utf8");
 const ub32 = rd("firmware", "ub32.c"), uba = rd("firmware", "ub32_a.h"), core = rd("firmware", "core", "ub_core.c"), coreh = rd("firmware", "core", "ub_core.h");
 const tpl = rd("web", "index.template.html"), readme = rd("README.md"), tcore = rd("tests", "test_core.c"), tweb = rd("tests", "test_web.js");
-check(/#define UB_VER "0\.45"/.test(uba), "firmware version string 0.41");
-check(W.FW && html.includes("Version <b>0.45</b>"), "index.html shows version 0.43");
-check(/Version 0\.45/.test(readme) && !/Version 1\.0/.test(readme), "README version 0.43");
-check(ub32.includes("put(UB_VER_MAJ); put(UB_VER_MIN);") && /UB_VER_MAJ 0u/.test(uba) && /UB_VER_MIN 45u/.test(uba), "cable V reply reports 0.43");
+check(/#define UB_VER "0\.48\.0"/.test(uba), "firmware version string 0.41");
+check(W.FW && html.includes("Version <b>0.48.0</b>"), "index.html shows version 0.43");
+check(/Version 0\.48\.0/.test(readme) && !/Version 1\.0/.test(readme), "README version 0.43");
+check(ub32.includes("put(UB_VER_MAJ); put(UB_VER_MIN);") && /UB_VER_MAJ 0u/.test(uba) && /UB_VER_MIN 48u/.test(uba), "cable V reply reports 0.43");
 const real = ["JN" + "58KG", "JN" + "58kg", "48.27" + "06", "10.88" + "9"];
 for (const [nm, src] of [["index.html", html], ["template", tpl], ["README", readme], ["ub32.c", ub32], ["ub32_a.h", uba], ["ub_core.c", core], ["test_core.c", tcore], ["test_web.js", tweb.replace(/const real = .*\n/, "")]])
   check(!real.some(s => src.includes(s)), "no real locator / QTH coordinates in " + nm);
@@ -143,8 +143,8 @@ check(/ub_cfg_zones\(&S, z\); for \(uint32_t i = 0; i < UB_NZONES/.test(ub32) &&
   check(/MH\(1\), MI_AUTOB, MI_FREQ/.test(nav), "Auto beacon at the top of Beaconing & Radio"); }
 check(/if \(ub_auto_gate\(S\.auto_beacon, auto_reason\)\)/.test(ub32) && /do_beacon\(1\)/.test(ub32) && /"BEACON OFF"/.test(ub32), "auto beacon gate; PTT manual beacon unchanged; BEACON OFF status");
 // ---------- v0.4: map labels / roads / scale, larger Settings font, Home compass, BLE driver + Web Bluetooth ----------
-check(/#define UB_VER "0\.45"/.test(uba) && /UB_VER_MIN 45u/.test(uba), "firmware version 0.42 (v0.4 checks)");
-check(html.includes("Version <b>0.45</b>") && /Version 0\.45/.test(readme), "index.html + README show 0.42 (v0.4 checks)");
+check(/#define UB_VER "0\.48\.0"/.test(uba) && /UB_VER_MIN 48u/.test(uba), "firmware version 0.42 (v0.4 checks)");
+check(html.includes("Version <b>0.48.0</b>") && /Version 0\.48\.0/.test(readme), "index.html + README show 0.42 (v0.4 checks)");
 check(/ub_lbl_place\(box, &nb, 32u/.test(ub32) && ub32.includes("stxt_trans(&F_SML") && ub32.includes("tiny_trans(lx, ly"), "map labels: collision boxes, transparent text, compact font at overview");
 check(!/stxt\(&F_SML, sx \+ 4, sy - 17, nm, C_TEXT, C_BG\)/.test(ub32), "no opaque label boxes any more");
 check(/digit_of\[k\] == 5u\) \{ map_nolbl \^= 1u/.test(ub32) && ub32.includes('"5:Lbl 0:GPS"'), "key 5 toggles labels, footer hint");
@@ -177,8 +177,8 @@ check(W.bleChunks(new Uint8Array(45)).map(c => c.length).join() === "20,20,5", "
 check(W.SYMS.length === 12 && W.SYMS[0] === "/>", "web symbol list = firmware order");
 
 // ---------- v0.41: BLE chunked read / pacing / reassembly, time + position sync, hierarchical remote control, map previews, German weekdays ----------
-check(/#define UB_VER "0\.45"/.test(uba) && /UB_VER_MIN 45u/.test(uba), "firmware version 0.42 (V reply 0.42)");
-check(html.includes("Version <b>0.45</b>") && /Version 0\.45/.test(readme), "index.html + README show 0.43");
+check(/#define UB_VER "0\.48\.0"/.test(uba) && /UB_VER_MIN 48u/.test(uba), "firmware version 0.42 (V reply 0.42)");
+check(html.includes("Version <b>0.48.0</b>") && /Version 0\.48\.0/.test(readme), "index.html + README show 0.43");
 check(/date_short[\s\S]{0,500}ub_wday_de\(wd\)/.test(ub32) && !/"Sun", "Mon"/.test(ub32) && /"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"/.test(core), "German weekday abbreviations So..Sa");
 { const body = n => (ub32.match(new RegExp("static void " + n + "\\(int full\\)\\n\\{[\\s\\S]*?\\n\\}\\n")) || [""])[0], park = body("draw_park");
   check(/status_bar\(park_home == 2u \? "TO TARGET" : park_home \? "TO HOME" : "TO CAR"\)/.test(park) && !/top_bar\(/.test(park), "Back to Car uses the unified status_bar (all 4 screens)");
@@ -327,13 +327,13 @@ check(/__MANUAL__/.test(tpl) && /id="manual"/.test(html), "user manual section i
   check(tpl.indexOf('id="tab-flash"') < tpl.indexOf("2 &middot; Flash over the cable") && tpl.indexOf('id="tab-data"') < tpl.indexOf("6 &middot; Download the GPX track over the cable"), "GPX download moved into the Data & GPX tab");
   check(["overview", "flash", "setup", "data", "manual"].every(t => tpl.includes('data-tab="' + t + '"') && tpl.includes('id="tab-' + t + '"')) && /\.tab:not\(\.on\)\{display:none\}/.test(tpl) && /max-width:1600px/.test(tpl), "tabs Overview / Flash / Setup / Data & GPX / Manual, full width");
   const ov = tpl.slice(tpl.indexOf('id="tab-overview"'), tpl.indexOf('id="tab-flash"'));
-  check(/New in 0\.45/.test(ov) && /FM radio/.test(ov) && /Top knob/.test(ov) && /Fixes in 0\.45/.test(ov), "overview: New in 0.45 box (FM, knob, fixes)");
+  check(/New in 0\.48\.0/.test(ov) && /Corner beacons/.test(ov) && /Calibrated TX power/.test(ov) && /Back to Car: clear the Car spot/.test(ov) && /since the last public release v0\.45/.test(ov) && !/New in 0\.47/.test(ov), "overview: New in 0.48.0 box (since v0.45: corners, TX power, Car spot)");
   const nf = (ov.slice(ov.indexOf("What it does")).match(/<div class="feat">/g) || []).length;
   check(nf === 12 && /grid4\{|\.grid3,\.grid4\{/.test(tpl) && /\.feat p,\.feat li\{[^}]*font-style:normal/.test(tpl), "12 feature cards (divides into 1-4 columns, no orphans), one text style");
   check(/<div class="card man" id="screens">/.test(html) && /Screen 3 - Back to Car \/ Home \/ Target/.test(html) && /<div class="card man" id="menuref">/.test(html), "manual: every screen and the generated menu reference on the page");
   const mref = (html.match(/<div class="card man" id="menuref">[\s\S]*?<\/div>/) || [""])[0];
   check((mref.match(/<tr>/g) || []).length === 62 && /Knob/.test(mref) && /Factory reset/.test(mref), "menu reference lists all 62 entries");
-  check(/## Contents/.test(readme) && /## User manual/.test(readme) && /### Menu reference/.test(readme) && /#### Screen 3 - Back to Car/.test(readme) && /New in 0\.45/.test(readme), "README: contents, manual, menu reference, New in 0.45");
+  check(/## Contents/.test(readme) && /## User manual/.test(readme) && /### Menu reference/.test(readme) && /#### Screen 3 - Back to Car/.test(readme) && /New in 0\.48\.0/.test(readme) && /New in 0\.47/.test(readme) && /New in 0\.46/.test(readme) && /New in 0\.45/.test(readme), "README: contents, manual, menu reference, New in 0.47 + 0.46 + 0.45");
   check(W.latLonGrid(51.0625, 4.0417).startsWith("JO21AB") && W.latLonGrid(51.0625, 4.0417).length === 10, "web 10-char locator");
   { let bad = 0; for (let k = 0; k < 100; k++) { const g = W.latLonGrid(-60 + k * 1.1, -170 + k * 3.3), c = W.gridLatLon(g); if (!c || W.latLonGrid(c.lat, c.lon) !== g) bad++; } check(bad === 0, "web grid10 round trip (" + bad + " bad)"); }
   check(!!W.gridToLatLon("JO21AB12CD") && !!W.gridToLatLon("JO21AB12") && !!W.gridToLatLon("JO21"), "manual position accepts 4/6/8/10 characters");
@@ -358,6 +358,45 @@ check(/__MANUAL__/.test(tpl) && /id="manual"/.test(html), "user manual section i
   check(pf.join() === "name,ssid,sym,power,radius,comment" && W.cfgFields().find(f => f.k === "profiles.0.comment").wide === 1 && W.cfgFields().find(f => f.k === "profiles.0.sym").t === "sym", "profile grid order: name, SSID, symbol, power, radius, comment last (" + pf.join() + ")");
   check(/details\.sub>\.cfgrid label\.wide\{grid-column:1\/-1/.test(tpl), "wide rows (symbol, comment) span the card width");
   check(/id="ssidhelp"/.test(html) && /### SSID and APRS symbol/.test(readme) && /OH7LZB/.test(readme.slice(readme.indexOf("### SSID and APRS symbol"))), "Manual tab and README explain SSID and symbols with attribution");
+}
+// ---------- v0.46: corner hold-off + Off, TX power steps, clear the Car spot ----------
+{
+  check(/#define UB_CORNER_MIN_S 8u/.test(coreh) && /wait = el < c->min_iv_s/.test(core) && /\(!wait \|\| el >= UB_CORNER_MIN_S\)/.test(core) && /if \(wait\) return UB_B_WAIT;/.test(core), "core: corners use their own 8 s hold-off, distance keeps min_iv_s");
+  check(/\{ k: "cdeg", lab: "Corner angle", t: "sel", o: \[\[0, "Off"\], \[20, "20 deg"\], \[30, "30 deg"\], \[45, "45 deg"\], \[60, "60 deg"\]\], bs: BS\.CDEG \}/.test(tpl) && /CDEG: 22/.test(tpl), "web: Corner angle Off / 20 / 30 / 45 / 60 sent with BLE W id 22");
+  check(/static const uint8_t corner_tab\[5\] = \{ 0, 20, 30, 45, 60 \};/.test(ub32) && /else a = lput\(0, "Off"\)/.test(ub32), "radio: Corner angle Off first in the option list");
+  check(/Off = no turns/.test(ub32) && /8 s after/.test(ub32), "radio: corner help mentions 8 s and Off");
+  const fw = fs.readFileSync(__dirname + "/../firmware/ub32_a.h", "utf8");
+  check(/if \(step == 1u\) return \(\(lo \* 13u \/ 20u\) << 8\) \| 0xD7u;/.test(fw) && /if \(step == 3u\) return \(\(\(lo \+ pa_bias\(f, 1\)\) >> 1\) << 8\) \| 0xD7u;/.test(fw), "TX power: 0.4W = 13/20 Low bias (v0.48.0), 6.4W = (Low+Mid)/2, gain byte 0xD7");
+  check(/return \(pa_bias\(f, 2\) << 8\) \| 0xFFu;/.test(fw) && !/0x57u;|0x97u;/.test(fw.slice(fw.indexOf("static uint32_t pa_reg"), fw.indexOf("static uint32_t tx_band_ok"))), "TX power: Max unchanged, old reduced-gain bytes 0x57/0x97 gone");
+  check(/#define UB_VER "0\.48\.0"/.test(fw), "firmware version 0.48.0");
+  check(/if \(k == K_DOWN && scr == SC_PARK && !park_home && ST\.park_set\)/.test(ub32) && /ST\.park_set = 0; ST\.park_lat = ST\.park_lon = 0; save_stats\(\); note\("Car spot cleared"\); redraw\(1\);/.test(ub32), "radio: DOWN twice on Back to Car clears the Car spot");
+  check(/\{ "DOWN x2", "clear Car spot" \}/.test(ub32), "key guide: Back to Car page lists DOWN x2");
+  check(/Down twice: <b>clear the saved Car spot<\/b>/.test(tpl) && /Down twice clears the saved parking spot/.test(html) && /Down twice clears the saved parking spot/.test(readme), "page Controls, manual and README explain clearing the Car spot");
+  check(/New in 0\.46/.test(readme) && /8 s/.test(readme) && /0xD7/.test(readme), "README: New in 0.46 with corner and power details");
+  { const rl = new RegExp(["J", "N5", "8K", "G"].join(""), "i"); check(!rl.test(tpl + html + readme + ub32 + core + coreh + fw + tcore), "no real locator anywhere (v0.46)"); }
+  check(/--icf=safe/.test(fs.readFileSync(__dirname + "/../firmware/build.sh", "utf8")), "build: identical code folding (safe)");
+  check(W.FW.len <= 77824 && bin.length <= 77824, "firmware <= 77,824 bytes: map budget stays 45,056 (" + bin.length + ")");
+}
+// ---------- v0.47: TX power 0.1W / 0.4W / 1.6W, clear hint on Back to Car ----------
+{
+  const fw = uba;
+  check(/if \(step == 0u\) return \(\(lo \* 9u \/ 16u\) << 8\) \| 0xD7u;/.test(fw), "TX power 0.1W = Low*9/16 | 0xD7");
+  check(/if \(step == 1u\) return \(\(lo \* 13u \/ 20u\) << 8\) \| 0xD7u;/.test(fw), "TX power 0.4W = Low*13/20 | 0xD7");
+  check(/if \(step == 2u\) return \(\(lo \* 4u \/ 5u\) << 8\) \| 0xD7u;/.test(fw), "TX power 1.6W = Low*4/5 | 0xD7");
+  check(/if \(step == 3u\) return \(\(\(lo \+ pa_bias\(f, 1\)\) >> 1\) << 8\) \| 0xD7u;/.test(fw) && /return \(pa_bias\(f, 2\) << 8\) \| 0xFFu;/.test(fw), "TX power 6.4W and Max unchanged since 0.46");
+  check(/#define UB_VER "0\.48\.0"/.test(fw) && /#define UB_VER_MIN 48u/.test(fw), "firmware version 0.48.0, V reply minor 48");
+  check(/if \(!park_home && ST\.park_set\) \{ uint32_t a1 = lput\(0, "P2:park 0:goal DOWNx2:Clr"\)/.test(ub32) && /else lput\(0, "P2:park  0:Car\/Zone\/Target"\)/.test(ub32), "Back to Car: clear hint only with goal Car and a saved spot");
+  check("P2:park 0:goal DOWNx2:Clr".length <= 27 && "P2:park  0:Car/Zone/Target".length <= 27, "Back to Car key line fits the 27-character safe width");
+  check(/DOWNx2:Clr/.test(html) && /DOWNx2:Clr/.test(readme) && /New in 0\.47/.test(readme), "manual/page and README document the clear hint, New in 0.47");
+  check(bin.length <= 77824, "v0.47 firmware <= 77,824 bytes (" + bin.length + ")");
+}
+// ---------- v0.48.0: three-part version, 0.4W = Low*13/20 ----------
+{
+  check(/#define UB_VER "0\.48\.0"/.test(uba) && /Version 0\.48\.0/.test(readme) && html.includes("Version <b>0.48.0</b>"), "version 0.48.0 in firmware, README and page");
+  check(/put\(UB_VER_MAJ\); put\(UB_VER_MIN\);/.test(ub32) && /bput\(UB_VER_MAJ\); bput\(UB_VER_MIN\);/.test(ub32), "cable/BLE V reply unchanged: major + minor bytes (0.48)");
+  check(/"About v" UB_VER/.test(ub32) && ("About v0.48.0").length < 19 && ("UV-Beacon32 v0.48.0").length <= 20 && ("APRS tracker v0.48.0").length <= 24, "longer version string fits the About menu row (19 cols) and the About / splash lines");
+  check(/New in 0\.48\.0/.test(readme) && /13\/20/.test(readme), "README: New in 0.48.0 with 13/20");
+  check(bin.length <= 77824, "v0.48.0 firmware <= 77,824 bytes (" + bin.length + ")");
 }
 asyncTests.then(() => { console.log(n + " web checks, " + fails + " failed"); process.exit(fails ? 1 : 0); }, e => { 
 console.log("FAIL async", e); process.exit(1); });

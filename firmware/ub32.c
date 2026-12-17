@@ -302,7 +302,9 @@ static void draw_park(int full)
         rect(114, 154, 13, 13, C_TEXT);
         lclr(); a = lput(0, "Bearing "); a = lnum(a, br, 3); lput(a, moving() ? " (arrow=ahead)" : " (N up)"); row(&F_SML, 252, C_DIM);
     }
-    lclr(); lput(0, "P2:park  0:Car/Zone/Target"); row(&F_SML, 272, C_DIM);
+    lclr(); if (!park_home && ST.park_set) { uint32_t a1 = lput(0, "P2:park 0:goal DOWNx2:Clr"); (void)a1; }   /* v0.47: clear hint only with goal Car and a saved spot */
+    else lput(0, "P2:park  0:Car/Zone/Target");
+    row(&F_SML, 272, C_DIM);
     footer();
 }
 
@@ -579,7 +581,7 @@ static const char *const mi_help[MI_N][2] = {
     { "Beacon after moving this", "far (Smart Beaconing)." },
     { "Shortest time between two", "automatic beacons." },
     { "Beacon when standing still", "every 15 min to 24 h or Off" },
-    { "Extra beacon when you turn", "more than this angle." },
+    { "Turn beacon (8 s after the", "last one). Off = no turns." },
     { "Turn beacons only above", "this speed (no GPS jitter)." },
     { "Listen before TX and wait", "while the channel is busy." },
     { "Flag preamble before data", "so receivers can lock on." },
@@ -1022,7 +1024,7 @@ static const KeyRow keys_pg[7][13] = {
       { "BACK", "screen off" }, { "", "Status, clock, date" }, { "", "compass, locator," }, { "", "speed, position," }, { "", "beacons, trip." }, { 0, 0 } },
     { { "#", "to Back to Car" }, { "OK", "menu" }, { "P1", "next profile" }, { "P2", "statistics" }, { "*", "theme" },
       { "BACK", "screen off" }, { "", "Speed, trip, alt +" }, { "", "profile, time," }, { "", "sunrise, sunset." }, { 0, 0 } },
-    { { "0", "Car>Zone 1>Target" }, { "P2", "park here (fix)" }, { "#", "to Map" }, { "OK", "menu" }, { "P1", "next profile" },
+    { { "0", "Car>Zone 1>Target" }, { "P2", "park here (fix)" }, { "DOWN x2", "clear Car spot" }, { "#", "to Map" }, { "OK", "menu" }, { "P1", "next profile" },
       { "*", "theme" }, { "BACK", "screen off" }, { "", "Arrow + distance" }, { "", "to the goal." }, { 0, 0 } },
     { { "UP/DOWN", "zoom in / out" }, { "P1/P2", "prev / next map" }, { "2/8", "pan north/south" }, { "4/6", "pan west/east" },
       { "0", "back to GPS" }, { "5", "labels on/off" }, { "#", "to FM radio" }, { "OK", "menu" }, { "*", "theme" },
@@ -1713,6 +1715,11 @@ static void on_key(uint32_t k)
     }
     /* main screens */
     if (S.keylock) { note("LOCKED: hold *"); footer(); return; }
+    { uint32_t arm = park_arm; park_arm = 0;   /* v0.46: DOWN twice on Back to Car (goal Car) clears the parking spot */
+      if (k == K_DOWN && scr == SC_PARK && !park_home && ST.park_set) {
+          if (arm) { ST.park_set = 0; ST.park_lat = ST.park_lon = 0; save_stats(); note("Car spot cleared"); redraw(1); }
+          else { park_arm = 1; note("DOWN again: clear Car"); footer(); }
+          return; } }
     if (k == K_HASH) next_scr(1);
     else if (scr == SC_MAP && map_key(k)) { }
     else if (scr == SC_FM && fm_key(k)) { }

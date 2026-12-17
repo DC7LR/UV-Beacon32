@@ -19,7 +19,7 @@ done
 clang $CF -flto -c ub32.c -o obj/ub32.lto.o
 clang $CF -flto -c core/ub_core.c -o obj/ub_core.lto.o
 KEEPU="-u __aeabi_memcpy -u __aeabi_memcpy4 -u __aeabi_memcpy8 -u __aeabi_memset -u __aeabi_memset4 -u __aeabi_memclr -u __aeabi_memclr4 -u __aeabi_memclr8 -u memcpy -u memset -u memmove -u __aeabi_memmove"
-ld.lld -T link.ld --gc-sections $KEEPU -Map=obj/fw.map -o obj/fw.elf obj/start.o obj/ub32.lto.o obj/ub_core.lto.o "$LIBGCC"
+ld.lld -T link.ld --gc-sections --icf=safe $KEEPU -Map=obj/fw.map -o obj/fw.elf obj/start.o obj/ub32.lto.o obj/ub_core.lto.o "$LIBGCC"
 llvm-objcopy -O binary obj/fw.elf ../bin/uv-beacon32.bin
 # the BLE updater runs from RAM while flash is rewritten: it must not call out of its own section
 if llvm-objdump -d --section=.ota obj/fw.elf | grep -E '\sbl\s' >/dev/null; then echo "ota_run calls out of .ota"; exit 1; fi

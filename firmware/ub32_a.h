@@ -9,9 +9,9 @@ static uint32_t tick_seed_, gps_on;
 #define FM_SCL (1u << 5)
 #define FM_SEL (1u << 13)
 
-#define UB_VER "0.45"
+#define UB_VER "0.48.0"
 #define UB_VER_MAJ 0u
-#define UB_VER_MIN 45u
+#define UB_VER_MIN 48u   /* cable/BLE V reply carries major.minor only (0.48); the patch digit is display-only */
 /* ---------------- libc bits the compiler may call ---------------- */
 void *memcpy(void *d, const void *s, unsigned n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
 void *memset(void *d, int c, unsigned n) { uint8_t *a = d; while (n--) *a++ = (uint8_t)c; return d; }
@@ -97,6 +97,7 @@ static UbGpx GX;
 
 /* ---------------- state ---------------- */
 enum { SC_TRACK, SC_SPEEDO, SC_PARK, SC_MENU, SC_EDIT, SC_STATS, SC_HIST, SC_CONFIRM, SC_SUB, SC_ABOUT, SC_MAP, SC_KEYS, SC_FM };
+static uint32_t park_arm;   /* v0.46 */
 static uint32_t scr, up_s, ck_t, ck_last, ck_tb, ck_ok, bl_dark, bl_idle_s, is_day, park_home, msg_t;
 static char msg[24];
 static uint32_t kmh10, alt_ok, gps_cycle_t, gps_off_until, still_s, cp4819, rf_band, cal_ok, cal_mic, xt_x, tx_r40, txing;
@@ -337,18 +338,28 @@ static void rf_rx(uint32_t f)                 /* wake + WaveX rf_tune for plain 
     R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B;
     R32(GPIOC + BSRR) = f < 30000000u ? RX_A : RX_B;
 }
-static uint32_t pa_reg(uint32_t f, uint32_t step)  /* WaveX pa_reg: the radio's own factory power table */
+/* WaveX pa_reg: the radio's own factory power table (bias per band/row/frequency in the internal flash at 0xF000) */
+static uint32_t pa_bias(uint32_t a, uint32_t p)    /* a: band/frequency cell of the high row; row p: 0 low, 1 mid, 2 high */
 {
-    static const uint16_t fb[3] = { 0x64D7u, 0x96FFu, 0xC8FFu };
-    uint32_t p = step <= 2u ? 0u : step - 2u;      /* factory row: 0 low, 1 mid, 2 high */
-    uint32_t r, mhz = udiv(f, 100000, &r), b, i, v = 0, bias;
+    static const uint8_t fb[3] = { 0x64u, 0x96u, 0xC8u };
+    uint32_t v = 0;
+    if (cal_ok) { uint8_t c; fl_read(0, a + ((2u - p) << 6), &c, 1); v = c; }   /* rows 64 bytes apart: high 0xF000, mid 0xF040, low 0xF080 */
+    return (v >= 0x20u && v < 0xFFu) ? v : fb[p];
+}
+/* BK4819 reg 0x36 = (PA bias << 8) | PA control/gain byte. v0.47 (v0.46 measured on a UV-32 into a dummy load:
+   Low*5/8 | 0xD7 = 0.35 W on the RD106P, (Low+Mid)/2 | 0xD7 = 6.4-6.8 W, High | 0xFF = 10.9-11.5 W): the 0.1W and 0.4W
+   steps now use the low row's gain byte 0xD7 as well, so every step below Max sits on the same gain */
+static uint32_t pa_reg(uint32_t f, uint32_t step)
+{
+    uint32_t r, mhz = udiv(f, 100000, &r), b, i, lo;
     if (f < 19000000u) b = 1, i = mhz > 130u ? udiv(mhz - 130u, 3, &r) : 0; else b = 0, i = mhz > 400u ? udiv(mhz - 400u, 10, &r) : 0;
     if (i > (b == 1u ? 15u : 12u)) i = b == 1u ? 15u : 12u;
-    if (cal_ok) { uint8_t c; fl_read(0, 0xF000u + ((p == 2u ? 0u : p == 1u ? 4u : 8u) + b) * 16u + i, &c, 1); v = c; }
-    bias = (v >= 0x20u && v < 0xFFu) ? v : fb[p] >> 8;
-    if (step == 0u) return ((bias >> 2) << 8) | 0x57u;     /* below the factory's low row: reduced bias and gain */
-    if (step == 1u) return ((bias >> 1) << 8) | 0x97u;
-    return (bias << 8) | (p ? 0xFFu : 0xD7u);
+    f = 0xF000u + b * 16u + i; lo = pa_bias(f, 0);
+    if (step == 0u) return ((lo * 9u / 16u) << 8) | 0xD7u;     /* 0.1W: 9/16 low bias (was 1/4 low bias, 0x57) */
+    if (step == 1u) return ((lo * 13u / 20u) << 8) | 0xD7u;     /* 0.4W: 13/20 low bias (v0.48.0; 5/8 measured 0.32 W on the RD106P) */
+    if (step == 2u) return ((lo * 4u / 5u) << 8) | 0xD7u;      /* 1.6W: 4/5 low bias (between 5/8 = 0.35 W and Low = 4.8 W) */
+    if (step == 3u) return (((lo + pa_bias(f, 1)) >> 1) << 8) | 0xD7u;   /* 6.4W: halfway low..mid bias (was mid, 8.4 W) */
+    return (pa_bias(f, 2) << 8) | 0xFFu;                       /* Max: the factory high row (unchanged) */
 }
 static uint32_t tx_band_ok(uint32_t f) { return (f >= 14400000u && f <= 14800000u) || (f >= 42000000u && f <= 45000000u); }
 static void tx_on(uint32_t f, uint32_t step)  /* WaveX tx_start for a plain channel (no tones) */

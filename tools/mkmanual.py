@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""UV-Beacon32 v0.45: the user manual (screens + full menu reference) for the flasher page and the README.
+"""UV-Beacon32 v0.48.0: the user manual (screens + full menu reference) for the flasher page and the README.
 
 Screens are described here once; the menu reference is read from firmware/ub32.c (group order from mnav,
 labels from mi_lab, the two help lines from mi_help), so it always matches the radio.
@@ -27,6 +27,7 @@ SCREENS = [
  ("Screen 3 - Back to Car / Home / Target (Parking)", [
   "Key 0 switches the goal: Car -> Zone 1 (Home) -> Target. The status bar says TO CAR, TO HOME or TO TARGET.",
   "Car: P2 saves your current position as the parking spot (needs a GPS fix). Without a saved spot the screen says No parking saved - P2: Set Parking here.",
+  "Car: Down twice clears the saved parking spot (the first press shows DOWN again: clear Car, any other key cancels; then Car spot cleared). While a spot is saved and the goal is Car, the key line shows P2:park 0:goal DOWNx2:Clr.",
   "Home: the centre of privacy zone 1 (set it in Menu - PRIVACY ZONES). Not set: Zone 1 not set.",
   "Target: any 4-10 character locator from Menu - TOOLS & DATA - Target (or the page). It shows TARGET and the locator; not set: No target set.",
   "The arrow points to the goal and the distance is shown below it. While you move, the arrow is relative to your direction of travel (arrow = ahead); standing still it is north-up (N up).",

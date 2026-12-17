@@ -332,14 +332,14 @@ int ub_beacon_decide(const UbBeaconCfg *c, const UbBeaconState *s, uint32_t now,
     for (uint32_t i = 0; i < nz; i++)
         if (ub_in_zone(&zones[i], lat, lon)) return UB_B_QUIET;
     if (!s->have) return UB_B_FIRST;
-    uint32_t el = now - s->last_t;
-    if (el < c->min_iv_s) return UB_B_WAIT;
-    if (ub_dist_m(s->lat, s->lon, lat, lon) >= c->radius_m) return UB_B_DIST;
-    if (c->corner_deg && kmh >= c->corner_kmh) {
+    uint32_t el = now - s->last_t, wait = el < c->min_iv_s;
+    if (!wait && ub_dist_m(s->lat, s->lon, lat, lon) >= c->radius_m) return UB_B_DIST;
+    if (c->corner_deg && kmh >= c->corner_kmh && (!wait || el >= UB_CORNER_MIN_S)) {   /* v0.46: corners have their own short hold-off */
         uint32_t d = (course + 360u - s->course % 360u) % 360u;
         if (d > 180u) d = 360u - d;
         if (d >= c->corner_deg) return UB_B_CORNER;
     }
+    if (wait) return UB_B_WAIT;
     if (c->standstill_s && el >= c->standstill_s) return UB_B_STAND;
     return UB_B_NONE;
 }
@@ -821,8 +821,10 @@ const uint8_t *ub_map_place(const uint8_t *p, const uint8_t *end, int32_t *x, in
 void ub_map_project(const UbMap *m, int32_t lat, int32_t lon, int32_t *qx, int32_t *qy)
 {
     int32_t ux = lon - m->lon0, uy = lat - m->lat0, s = m->step;
-    int64_t t = (int64_t)ux * m->kos;                   /* ~ x * cos(mid latitude), Q16 */
-    *qx = (int32_t)(((t >> 8) / s + 128) >> 8);
+    int64_t t = ((int64_t)ux * m->kos) >> 8;            /* ~ x * cos(mid latitude), Q16 */
+    uint64_t q = (uint64_t)(t < 0 ? -t : t) / (uint32_t)(s < 0 ? -s : s);   /* v0.46: t / s truncated toward zero, as before, */
+    t = (t < 0) != (s < 0) ? -(int64_t)q : (int64_t)q;                       /* with the unsigned 64-bit divide */
+    *qx = (int32_t)((t + 128) >> 8);
     *qy = (uy >= 0 ? uy + s / 2 : uy - s / 2) / s;
 }
 uint32_t ub_ft(uint32_t m) { return (m * 10000u + 1524u) / 3048u; }
@@ -988,7 +990,7 @@ int ub_clk_ble(UbClock *c, uint32_t utc, uint32_t up)
     c->base = utc; c->up = up; c->src = UB_CLK_BLE;
     return 1;
 }
-int32_t ub_e6_to_u(int32_t e6) { return (int32_t)(((int64_t)e6 * 3 + (e6 >= 0 ? 2 : -2)) / 5); }
+int32_t ub_e6_to_u(int32_t e6) { int32_t q = e6 / 5, r = e6 % 5; return 3 * q + (3 * r + (e6 >= 0 ? 2 : -2)) / 5; }   /* v0.46: = (3 e6 +-2) / 5 exactly, without a 64-bit divide */
 uint32_t ub_sync_apply(UbClock *c, const uint8_t *v, uint32_t n, uint32_t up, int gps_fix, int32_t *lat, int32_t *lon, uint8_t *pos_set)
 {
     uint32_t r = 0, fl;
@@ -1031,11 +1033,11 @@ int ub_from_grid_n(const char *g, int32_t *lat, int32_t *lon)
     if (n >= 8u && (c[6] < '0' || c[6] > '9' || c[7] < '0' || c[7] > '9')) return 0;
     if (n >= 10u && (c[8] < 'A' || c[8] > 'X' || c[9] < 'A' || c[9] > 'X')) return 0;
     /* in 1/48 of a unit (1e-4 arcmin): every square size and its centre are whole numbers */
-    int64_t x = (int64_t)((c[0] - 'A') * 20 + (c[2] - '0') * 2) * UB_U_PER_DEG * 48, y = (int64_t)((c[1] - 'A') * 10 + (c[3] - '0')) * UB_U_PER_DEG * 48;
-    int64_t wx = 2LL * UB_U_PER_DEG * 48, wy = 1LL * UB_U_PER_DEG * 48;
-    if (n >= 6u) { wx /= 24; wy /= 24; x += (c[4] - 'A') * wx; y += (c[5] - 'A') * wy; }
-    if (n >= 8u) { wx /= 10; wy /= 10; x += (c[6] - '0') * wx; y += (c[7] - '0') * wy; }
-    if (n >= 10u) { wx /= 24; wy /= 24; x += (c[8] - 'A') * wx; y += (c[9] - 'A') * wy; }
+    uint64_t x = (uint64_t)((c[0] - 'A') * 20 + (c[2] - '0') * 2) * UB_U_PER_DEG * 48, y = (uint64_t)((c[1] - 'A') * 10 + (c[3] - '0')) * UB_U_PER_DEG * 48;   /* v0.46: unsigned (all >= 0) */
+    uint64_t wx = 2ULL * UB_U_PER_DEG * 48, wy = 1ULL * UB_U_PER_DEG * 48;
+    if (n >= 6u) { wx /= 24; wy /= 24; x += (uint32_t)(c[4] - 'A') * wx; y += (uint32_t)(c[5] - 'A') * wy; }
+    if (n >= 8u) { wx /= 10; wy /= 10; x += (uint32_t)(c[6] - '0') * wx; y += (uint32_t)(c[7] - '0') * wy; }
+    if (n >= 10u) { wx /= 24; wy /= 24; x += (uint32_t)(c[8] - 'A') * wx; y += (uint32_t)(c[9] - 'A') * wy; }
     x += wx / 2; y += wy / 2;
     *lon = (int32_t)((x + 24) / 48) - 180 * UB_U_PER_DEG;
     *lat = (int32_t)((y + 24) / 48) - 90 * UB_U_PER_DEG;
@@ -1082,7 +1084,7 @@ static uint32_t info_comp(const UbPos *p, uint8_t *o)
 {
     uint32_t n = 0;
     /* APRS 1.0.1 ch. 9: y = 380926 (90 - lat), x = 190463 (180 + lon), lat/lon in degrees = units / 600000 */
-    uint32_t y = (uint32_t)(((int64_t)380926 * (54000000 - (int64_t)p->lat)) / 600000), x = (uint32_t)(((int64_t)190463 * (108000000 + (int64_t)p->lon)) / 600000);
+    uint32_t y = (uint32_t)(((uint64_t)380926u * (uint32_t)(54000000 - p->lat)) / 600000u), x = (uint32_t)(((uint64_t)190463u * (uint32_t)(108000000 + p->lon)) / 600000u);   /* v0.46: both factors >= 0, unsigned 64-bit divide (no signed one linked) */
     o[n++] = '!'; o[n++] = (uint8_t)p->sym_table; n += ub_b91(y, 4, o + n); n += ub_b91(x, 4, o + n); o[n++] = (uint8_t)p->sym_code;
     if (p->has_cse) { uint32_t c = (p->course % 360u + 2u) / 4u % 90u; o[n++] = (uint8_t)(33u + c); o[n++] = (uint8_t)(33u + cmp_spd(p->speed_kn)); }
     else { o[n++] = ' '; o[n++] = 's'; }      /* no course/speed: c = space, s and T ignored by the spec */
@@ -1146,6 +1148,6 @@ void ub_prof_range(const UbProf *p, int32_t *lo, int32_t *hi)
 uint32_t ub_prof_px(int32_t a, int32_t lo, int32_t hi, uint32_t h)
 {
     int32_t v; if (hi <= lo) return 1u;
-    v = 1 + (int32_t)(((int64_t)(a - lo) * (int32_t)(h - 1u) + (hi - lo) / 2) / (hi - lo));
+    v = 1 + ((a - lo) * (int32_t)(h - 1u) + (hi - lo) / 2) / (hi - lo);   /* v0.46: 16-bit altitudes x short bar height fit in 32 bits */
     return v < 1 ? 1u : v > (int32_t)h ? h : (uint32_t)v;
 }

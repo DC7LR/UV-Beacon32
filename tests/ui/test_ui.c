@@ -164,6 +164,80 @@ int main(void)
         setup(); { Zone *z = ub_zone(&S, 1); z->lat = 1; z->lon = 1; z->set = 1; } goto_item(MI_Z2LL); on_key(K_OK); while (ed_n) on_key(K_UP); on_key(K_OK);
         CHECK(!ub_zone(&S, 1)->set, "empty lat,lon + OK clears the zone position");
     }
+    /* ---- v0.46: clear the Car spot, corner angle Off, TX power register ---- */
+    {
+        setup(); scr = main_scr = SC_PARK; park_home = 0; bl_dark = 0; ST.park_lat = 123456; ST.park_lon = 654321; ST.park_set = 1; park_arm = 0; draw_park(1);
+        on_key(K_DOWN); CHECK(ST.park_set && park_arm && !ts_cmp(msg, "DOWN again: clear Car"), "Car spot: first DOWN only asks (%s)", msg);
+        on_key(K_UP); CHECK(ST.park_set && !park_arm && scr == SC_PARK, "Car spot: another key cancels the question");
+        on_key(K_DOWN); on_key(K_DOWN);
+        CHECK(!ST.park_set && !ST.park_lat && !ST.park_lon && !st_dirty && !ts_cmp(msg, "Car spot cleared") && scr == SC_PARK, "Car spot: DOWN twice clears it, saved at once (%s)", msg);
+        snap(SNAP); draw_park(1); CHECK(same(SNAP, FB), "Car spot: the screen is redrawn right away (No parking saved)");
+        on_key(K_DOWN); CHECK(!park_arm && !ST.park_set, "Car spot: DOWN with no spot saved does nothing");
+        ST.park_set = 1; ST.park_lat = 5; park_home = 1; on_key(K_DOWN); on_key(K_DOWN); CHECK(ST.park_set && ST.park_lat == 5, "goal Zone 1: DOWN never clears the Car spot");
+        park_home = 2; on_key(K_DOWN); on_key(K_DOWN); CHECK(ST.park_set, "goal Target: DOWN never clears the Car spot");
+        park_home = 0; on_key(K_DOWN); { uint32_t kd0 = 0; for (uint32_t q = 0; q < 20; q++) if (digit_of[q] == 0) { kd0 = q; break; } on_key(kd0); } CHECK(ST.park_set && park_home == 1u && !park_arm, "0 still cycles the goal and cancels the question");
+        park_home = 0; S.keylock = 1; on_key(K_DOWN); on_key(K_DOWN); CHECK(ST.park_set, "locked keys never clear the Car spot"); S.keylock = 0;
+        bl_dark = 0; scr = main_scr = SC_TRACK; ST.park_set = 1; on_key(K_DOWN); on_key(K_DOWN); CHECK(ST.park_set, "DOWN on other screens never clears the Car spot");
+        /* corner angle: Off is the first option on the radio */
+        setup(); goto_item(MI_CDEG); CHECK(scr == SC_MENU && mnav[mi] == MI_CDEG && opt_count(MI_CDEG) == 5u, "Corner angle has 5 options");
+        { const char *cn[5] = { "Off", "20 deg", "30 deg", "45 deg", "60 deg" }; uint32_t bad = 0; for (uint32_t q = 0; q < 5; q++) { opt_label(MI_CDEG, q); bad += ts_cmp(L, cn[q]) != 0; } CHECK(!bad, "Corner angle options Off / 20 / 30 / 45 / 60 deg"); }
+        S.corner_deg = 30; on_key(K_P1); on_key(K_P1); CHECK(S.corner_deg == 0, "P1 P1 from 30 deg selects Off (%u)", S.corner_deg);
+        on_key(K_P2); CHECK(S.corner_deg == 20, "P2 from Off = 20 deg"); on_key(K_P1); on_key(K_P1); CHECK(S.corner_deg == 60, "P1 from Off wraps to 60 deg");
+        { uint8_t v = 0; CHECK(ub_ble_set(&S, UB_BS_CDEG, &v, 1) && S.corner_deg == 0, "BLE W corner angle 0 = Off accepted"); v = 45; CHECK(ub_ble_set(&S, UB_BS_CDEG, &v, 1) && S.corner_deg == 45, "BLE W corner angle 45"); }
+        /* TX power: BK4819 reg 0x36 = bias << 8 | gain; no calibration on the host = WaveX defaults Low 0x64 / Mid 0x96 / High 0xC8 */
+        cal_ok = 0;
+        { const uint32_t want[5] = { 0x38D7u, 0x41D7u, 0x50D7u, 0x7DD7u, 0xC8FFu }; uint32_t bad = 0;
+          for (uint32_t q = 0; q < 5; q++) { uint32_t r = pa_reg(14480000u, q); if (r != want[q]) { bad++; printf("  step %u: 0x%04X want 0x%04X\n", q, r, want[q]); } }
+          CHECK(!bad, "TX power 144.800 MHz (v0.48.0): 0.1W 0x38D7 (9/16 Low), 0.4W 0x41D7 (13/20 Low), 1.6W 0x50D7 (4/5 Low), 6.4W 0x7DD7 (Low..Mid), Max 0xC8FF");
+          uint32_t prev = 0; bad = 0; for (uint32_t q = 0; q < 5; q++) { uint32_t b = pa_reg(14480000u, q) >> 8; bad += b <= prev || b > 0xFEu; prev = b; }
+          CHECK(!bad, "TX power bias rises with every step and stays a valid byte");
+          CHECK((pa_reg(14480000u, 2) & 0xFFu) == 0xD7u && (pa_reg(14480000u, 3) & 0xFFu) == 0xD7u && pa_reg(14480000u, 2) >> 8 < 0x64u && pa_reg(14480000u, 3) >> 8 > 0x64u && pa_reg(14480000u, 3) >> 8 < 0x96u,
+                "1.6W below the factory Low bias, 6.4W between Low and Mid, both on the Low row gain byte 0xD7");
+          CHECK(pa_reg(43400000u, 3) == 0x7DD7u && pa_reg(43400000u, 4) == 0xC8FFu, "70 cm: same steps");
+          bad = 0; for (uint32_t q = 0; q < 5; q++) bad += (pa_reg(14480000u, q) & 0xFFu) != (q == 4u ? 0xFFu : 0xD7u);
+          CHECK(!bad, "0.1W..6.4W all on the Low row gain byte 0xD7, Max 0xFF");
+          /* integer arithmetic for every possible factory Low bias 0x20..0xFE: exact floor, no overflow, strictly rising */
+          bad = 0; for (uint32_t lo = 0x20u; lo <= 0xFEu; lo++) { uint32_t a0 = lo * 9u / 16u, a1 = lo * 13u / 20u, a2 = lo * 4u / 5u;
+              bad += !(a0 < a1 && a1 < a2 && a2 < lo) || a0 > 0xFEu || (a0 != (lo * 9u) / 16u) || (a2 != (lo * 4u) / 5u); }
+          CHECK(!bad, "9/16 < 13/20 < 4/5 < Low for every Low bias 0x20..0xFE (%u bad)", bad); }
+        /* ---- v0.47: clear hint on the Back to Car screen ---- */
+        {
+            setup(); scr = main_scr = SC_PARK; bl_dark = 0; msg_t = 0; park_arm = 0;
+            ST.park_lat = 123456; ST.park_lon = 654321; ST.park_set = 1; park_home = 0; draw_park(1); snap(SNAP);           /* goal Car, saved */
+            ST.park_set = 0; draw_park(1); snap(REF);                                                                        /* goal Car, no spot */
+            CHECK(diff_rows(SNAP, REF, 270, 290) != 0, "Back to Car: key line differs when a Car spot is saved (clear hint shown)");
+            CHECK(diff_rows(SNAP, REF, 290, 320) == 0, "Back to Car: footer unchanged by the hint");
+            ST.park_set = 1; park_home = 1; draw_park(1); snap(SNAP);
+            ST.park_set = 0; park_home = 1; draw_park(1); snap(REF);
+            CHECK(diff_rows(SNAP, REF, 270, 290) == 0, "goal Zone 1: no clear hint, saved or not");
+            ST.park_set = 1; park_home = 2; draw_park(1); snap(SNAP);
+            ST.park_set = 0; park_home = 2; draw_park(1); snap(REF);
+            CHECK(diff_rows(SNAP, REF, 270, 290) == 0, "goal Target: no clear hint, saved or not");
+            /* the hint line of Zone 1 / Target equals the plain line; compare with goal Car without a spot */
+            park_home = 0; ST.park_set = 0; draw_park(1); snap(REF);
+            park_home = 1; ST.park_set = 1; draw_park(1); snap(SNAP);
+            CHECK(diff_rows(SNAP, REF, 270, 290) == 0, "goal Zone 1 with a saved Car spot shows the plain key line");
+            park_home = 2; draw_park(1); snap(SNAP);
+            CHECK(diff_rows(SNAP, REF, 270, 290) == 0, "goal Target with a saved Car spot shows the plain key line");
+            /* clearing with DOWN twice removes the hint */
+            park_home = 0; ST.park_set = 1; draw_park(1); snap(SNAP);
+            on_key(K_DOWN); on_key(K_DOWN); CHECK(!ST.park_set, "DOWN twice clears");
+            msg_t = 0; draw_park(1);
+            CHECK(diff_rows(REF, FB, 270, 290) == 0 && diff_rows(SNAP, FB, 270, 290) != 0, "after clearing, the hint is gone (plain key line)");
+            /* the hint text fits: no glyph pixels in the right margin next to the key line */
+            ST.park_set = 1; draw_park(1);
+            { uint32_t m = 0; uint16_t bg = FB[275][2]; for (uint32_t y = 270; y < 290; y++) for (uint32_t x = 230; x < 240; x++) m += FB[y][x] != bg;
+              CHECK(m == 0, "hint line stays inside the safe area (%u px in the right margin)", m); }
+        }
+    }
+    /* ---- v0.48.0: three-part version string on About and in the menu ---- */
+    {
+        setup(); CHECK(!ts_cmp(UB_VER, "0.48.0"), "UB_VER is 0.48.0 (%s)", UB_VER);
+        CHECK(slen("About v" UB_VER) < 19u, "menu entry About v0.48.0 fits 19 columns (%u)", slen("About v" UB_VER));
+        goto_item(MI_ABOUT); snap(SNAP); on_key(K_OK); CHECK(scr == SC_ABOUT, "About opens");
+        { uint32_t m = 0; for (uint32_t y = 34; y < 60; y++) for (uint32_t x = 230; x < 240; x++) m += FB[y][x] != FB[y][2];
+          CHECK(m == 0, "About title UV-Beacon32 v0.48.0 stays inside the safe area (%u px in the right margin)", m); }
+    }
     printf("%d UI checks, %d failed\n", checks, fails);
     return fails != 0;
 }

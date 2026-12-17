@@ -61,6 +61,7 @@ typedef struct {
     uint16_t radius_m, min_iv_s; uint32_t standstill_s; uint8_t corner_deg, corner_kmh;   /* standstill_s: up to 86400 (24 h) */
 } UbBeaconCfg;
 typedef struct { uint32_t last_t; int32_t lat, lon; uint32_t course; uint8_t have; } UbBeaconState;
+#define UB_CORNER_MIN_S 8u   /* v0.46: a corner may beacon 8 s after the last beacon (distance/standstill still wait min_iv_s); corner_deg 0 = Off */
 enum { UB_B_NONE, UB_B_FIRST, UB_B_DIST, UB_B_CORNER, UB_B_STAND, UB_B_QUIET, UB_B_WAIT };
 int ub_in_zone(const UbZone *z, int32_t lat, int32_t lon);
 int ub_beacon_decide(const UbBeaconCfg *c, const UbBeaconState *s, uint32_t now, int32_t lat, int32_t lon,
