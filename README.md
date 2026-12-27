@@ -362,7 +362,7 @@ Generated from the firmware (labels and help lines as on the radio).
 
 ## Flashing
 
-Open index.html (or the GitHub Pages site) in Chrome/Edge, connect the K1/CH340 programming cable, press **Connect & flash**, then switch the radio off and on. The radio's update loader (never overwritten) takes the 1 KB blocks. Flash WaveX or stock firmware back the same way at any time.
+Open index.html (or the GitHub Pages site) in Chrome/Edge, connect the K1/CH340 programming cable, press **Connect & flash**, then switch the radio off and on. The radio's update loader (never overwritten) takes the 1 KB blocks. You can flash WaveX the same way at any time. **There is no known way back to the original Baofeng firmware** (see the [WaveX notes](https://wavexradio.com/safety)).
 
 ## GPX download
 
