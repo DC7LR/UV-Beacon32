@@ -1,5 +1,8 @@
 /* UV-Beacon32 portable core. GPL-3.0-or-later. See ub_core.h. */
 #include "ub_core.h"
+#ifdef UB_FIXED_GEO
+#include "ub_fixed_geo.h"
+#endif
 
 /* ================= math ================= */
 float ub_sqrtf(float x)
@@ -53,14 +56,21 @@ float ub_asinf(float x)
 static float u2rad(int32_t u) { return (float)u * (UB_DEG / (float)UB_U_PER_DEG); }
 uint32_t ub_dist_m(int32_t lat1, int32_t lon1, int32_t lat2, int32_t lon2)
 {
+#ifdef UB_FIXED_GEO
+    return fx_dist(lat1,lon1,lat2,lon2);
+#else
     float dl = u2rad(lat2 - lat1), dn = u2rad(lon2 - lon1);  /* differences taken in integers: exact */
     float s1 = ub_sinf(dl * 0.5f), s2 = ub_sinf(dn * 0.5f);
     float a = s1 * s1 + ub_cosf(u2rad(lat1)) * ub_cosf(u2rad(lat2)) * s2 * s2;
     float c = 2.0f * ub_atan2f(ub_sqrtf(a), ub_sqrtf(1.0f - a));
     return (uint32_t)(6371008.8f * c + 0.5f);
+#endif
 }
 uint32_t ub_bearing(int32_t lat1, int32_t lon1, int32_t lat2, int32_t lon2)
 {
+#ifdef UB_FIXED_GEO
+    return fx_bearing(lat1,lon1,lat2,lon2);
+#else
     float p1 = u2rad(lat1), p2 = u2rad(lat2), dn = u2rad(lon2 - lon1);
     float y = ub_sinf(dn) * ub_cosf(p2);
     float x = ub_cosf(p1) * ub_sinf(p2) - ub_sinf(p1) * ub_cosf(p2) * ub_cosf(dn);
@@ -68,6 +78,7 @@ uint32_t ub_bearing(int32_t lat1, int32_t lon1, int32_t lat2, int32_t lon2)
     if (b < 0) b += 360.0f;
     uint32_t r = (uint32_t)(b + 0.5f);
     return r >= 360u ? r - 360u : r;
+#endif
 }
 uint32_t ub_arrow8(uint32_t bearing, uint32_t heading)
 {
@@ -145,6 +156,9 @@ uint32_t ub_unix(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi, ui
 /* ================= Auto-Sun (NOAA low-precision solar position) ================= */
 float ub_sun_elev(uint32_t ut, int32_t lat, int32_t lon)
 {
+#ifdef UB_FIXED_GEO
+    int32_t se=fx_solar(ut,lat,lon); uint32_t c=fx_sqrt((1ull<<60)-(uint64_t)((int64_t)se*se)); return (float)(int32_t)fx_atan(se,(int32_t)c)*(360.0f/4294967296.0f);
+#else
     float n = (float)((int32_t)(ut - 946728000u)) / 86400.0f;   /* days since J2000.0 (2000-01-01 12:00 UTC) */
     float L = 280.460f + 0.9856474f * n, g = 357.528f + 0.9856003f * n;
     L -= 360.0f * (float)(int32_t)(L / 360.0f); g -= 360.0f * (float)(int32_t)(g / 360.0f);
@@ -159,23 +173,33 @@ float ub_sun_elev(uint32_t ut, int32_t lat, int32_t lon)
     float p = u2rad(lat);
     float se = ub_sinf(p) * ub_sinf(dec) + ub_cosf(p) * ub_cosf(dec) * ub_cosf(ha);
     return ub_asinf(se) / UB_DEG;
+#endif
 }
 int ub_is_day(uint32_t ut, int32_t lat, int32_t lon, int was_day)
 {
+#ifdef UB_FIXED_GEO
+    return fx_solar(ut,lat,lon) > (was_day ? -34345166 : 3129631);
+#else
     float e = ub_sun_elev(ut, lat, lon);
     return was_day ? e > -1.833f : e > 0.167f;
+#endif
 }
 
 /* Sunrise / sunset of the local day that contains utc_now: coarse scan of ub_sun_elev every 30 min over the local
  * day (49 samples), then bisection (10 steps, < 2 s) on every -0.833 degree crossing. A 30 min step cannot jump
  * over a whole day or night arc (the shortest ones near the polar circles last hours). No tables, a few floats. */
 #define UB_SUN_H (-0.833f)
+#ifdef UB_FIXED_GEO
+#define SUN_UP(t,la,lo) (fx_solar((t),(la),(lo)) >= -15610145)
+#else
+#define SUN_UP(t,la,lo) (ub_sun_elev((t),(la),(lo)) >= UB_SUN_H)
+#endif
 static uint32_t sun_cross(uint32_t ta, uint32_t tb, int32_t lat, int32_t lon)   /* ta below, tb at/above the horizon or vice versa */
 {
-    int a_up = ub_sun_elev(ta, lat, lon) >= UB_SUN_H;
+    int a_up = SUN_UP(ta,lat,lon);
     for (int i = 0; i < 10; i++) {
         uint32_t tm = ta + (tb - ta) / 2u;
-        if ((ub_sun_elev(tm, lat, lon) >= UB_SUN_H) == a_up) ta = tm; else tb = tm;
+        if ((SUN_UP(tm,lat,lon)) == a_up) ta = tm; else tb = tm;
     }
     return tb;
 }
@@ -198,10 +222,10 @@ int ub_sun_times(uint32_t utc_now, int32_t tz_sec, int32_t lat, int32_t lon, uin
     if (day0 - tz_sec < 0) return 0;
     d0 = (uint32_t)(day0 - tz_sec);                     /* the same instant in UTC */
     ta = d0;
-    prev_up = ub_sun_elev(ta, lat, lon) >= UB_SUN_H;
+    prev_up = SUN_UP(ta,lat,lon);
     for (uint32_t k = 1; k <= 48u; k++) {
         uint32_t tb = d0 + k * 1800u;
-        int up = ub_sun_elev(tb, lat, lon) >= UB_SUN_H;
+        int up = SUN_UP(tb,lat,lon);
         if (up != prev_up) {
             uint16_t m = sun_local_min(sun_cross(ta, tb, lat, lon), d0);
             if (up) { if (rise == UB_SUN_NONE) rise = m; }
@@ -251,31 +275,53 @@ static uint32_t dig(uint8_t *o, uint32_t v, uint32_t n)   /* n digits, zero padd
 }
 static uint32_t info_comp(const UbPos *p, uint8_t *o);
 static uint32_t info_mice(const UbPos *p, uint8_t *o);
+static void apply_ambig(uint8_t *lat_p, uint8_t *lon_p, uint32_t amb)
+{
+    if (amb >= 1u) { lat_p[6] = ' '; lon_p[7] = ' '; }
+    if (amb >= 2u) { lat_p[5] = ' '; lon_p[6] = ' '; }
+    if (amb >= 3u) { lat_p[3] = ' '; lon_p[4] = ' '; }
+    if (amb >= 4u) { lat_p[2] = ' '; lon_p[3] = ' '; }
+}
+void ub_ambig_fmt(int32_t lat, int32_t lon, uint8_t ambig, char out[20])
+{
+    uint32_t alat = (uint32_t)(lat < 0 ? -lat : lat), alon = (uint32_t)(lon < 0 ? -lon : lon);
+    uint32_t hl = (alat + 50u) / 100u, hn = (alon + 50u) / 100u, amb = ambig > 4u ? 4u : ambig;
+    uint8_t *o = (uint8_t *)out; uint32_t n = 0, la0, lo0;
+    la0 = n; n += dig(o + n, hl / 6000u, 2); n += dig(o + n, (hl % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hl % 100u, 2);
+    o[n++] = lat < 0 ? 'S' : 'N'; o[n++] = ' ';
+    lo0 = n; n += dig(o + n, hn / 6000u, 3); n += dig(o + n, (hn % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hn % 100u, 2);
+    o[n++] = lon < 0 ? 'W' : 'E'; o[n] = 0;
+    apply_ambig(o + la0, o + lo0, amb);
+}
 uint32_t ub_aprs_info(const UbPos *p, uint8_t *o)
 {
-    if (p->fmt == UB_FMT_COMP) return info_comp(p, o);
+    uint32_t amb = p->ambig > 4u ? 4u : p->ambig;
+    if (p->fmt == UB_FMT_COMP && !amb) return info_comp(p, o);    /* compressed has no ambiguity -> fall back to plain */
     if (p->fmt == UB_FMT_MICE) return info_mice(p, o);
   {
     uint32_t n = 0, lat = (uint32_t)(p->lat < 0 ? -p->lat : p->lat), lon = (uint32_t)(p->lon < 0 ? -p->lon : p->lon);
-    uint32_t hl = (lat + 50u) / 100u, hn = (lon + 50u) / 100u;      /* hundredths of a minute, rounded */
+    uint32_t hl = (lat + 50u) / 100u, hn = (lon + 50u) / 100u, la0, lo0;      /* hundredths of a minute, rounded */
+    int send_alt = p->has_alt && amb < 2u;                        /* omit altitude at >= 2 digits ambiguity (~2 km) */
     o[n++] = '!';
-    n += dig(o + n, hl / 6000u, 2); n += dig(o + n, (hl % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hl % 100u, 2);
+    la0 = n; n += dig(o + n, hl / 6000u, 2); n += dig(o + n, (hl % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hl % 100u, 2);
     o[n++] = p->lat < 0 ? 'S' : 'N';
     o[n++] = (uint8_t)p->sym_table;
-    n += dig(o + n, hn / 6000u, 3); n += dig(o + n, (hn % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hn % 100u, 2);
+    lo0 = n; n += dig(o + n, hn / 6000u, 3); n += dig(o + n, (hn % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hn % 100u, 2);
     o[n++] = p->lon < 0 ? 'W' : 'E';
     o[n++] = (uint8_t)p->sym_code;
+    apply_ambig(o + la0, o + lo0, amb);
     if (p->has_cse) {
         uint32_t c = p->course % 360u; if (!c) c = 360u;          /* APRS: 360 = north, 000 = unknown */
         n += dig(o + n, c, 3); o[n++] = '/'; n += dig(o + n, p->speed_kn > 999u ? 999u : p->speed_kn, 3);
     }
-    if (p->has_alt) {
+    { uint32_t max_c = send_alt ? 71u : 80u;
+      if (p->comment) for (const char *c = p->comment; *c && n < max_c; c++) o[n++] = (uint8_t)*c; }
+    if (send_alt) {
         int32_t a = p->alt_ft;
         o[n++] = '/'; o[n++] = 'A'; o[n++] = '=';
         if (a < 0) { o[n++] = '-'; n += dig(o + n, (uint32_t)(-a > 99999 ? 99999 : -a), 5); }
         else n += dig(o + n, (uint32_t)(a > 999999 ? 999999 : a), 6);
     }
-    if (p->comment) for (const char *c = p->comment; *c && n < 80; c++) o[n++] = (uint8_t)*c;
     if (p->batt_dv >= 0) {
         o[n++] = ' ';
         if (p->batt_dv >= 100) o[n++] = (uint8_t)('0' + p->batt_dv / 100);
@@ -326,6 +372,13 @@ int ub_in_zone(const UbZone *z, int32_t lat, int32_t lon)
 {
     return z->radius_m && ub_dist_m(z->lat, z->lon, lat, lon) <= z->radius_m;
 }
+int ub_in_zone_hyst(const UbZone *zones, uint32_t nz, int32_t lat, int32_t lon, int was_in)
+{
+    uint32_t extra = was_in ? UB_ZONE_HYST_M : 0u;
+    for (uint32_t i = 0; i < nz; i++)
+        if (zones[i].radius_m && ub_dist_m(zones[i].lat, zones[i].lon, lat, lon) <= zones[i].radius_m + extra) return 1;
+    return 0;
+}
 int ub_beacon_decide(const UbBeaconCfg *c, const UbBeaconState *s, uint32_t now, int32_t lat, int32_t lon,
                      uint32_t kmh, uint32_t course, const UbZone *zones, uint32_t nz)
 {
@@ -334,7 +387,8 @@ int ub_beacon_decide(const UbBeaconCfg *c, const UbBeaconState *s, uint32_t now,
     if (!s->have) return UB_B_FIRST;
     uint32_t el = now - s->last_t, wait = el < c->min_iv_s;
     if (!wait && ub_dist_m(s->lat, s->lon, lat, lon) >= c->radius_m) return UB_B_DIST;
-    if (c->corner_deg && kmh >= c->corner_kmh && (!wait || el >= UB_CORNER_MIN_S)) {   /* v0.46: corners have their own short hold-off */
+    uint32_t cmin = c->corner_min_s ? c->corner_min_s : UB_CORNER_MIN_S;
+    if (c->corner_deg && kmh >= c->corner_kmh && (!wait || el >= cmin)) {   /* v0.52: per-profile corner hold-off */
         uint32_t d = (course + 360u - s->course % 360u) % 360u;
         if (d > 180u) d = 360u - d;
         if (d >= c->corner_deg) return UB_B_CORNER;
@@ -687,47 +741,166 @@ void ub_lubber(int32_t cx, int32_t cy, int32_t r, int32_t v[6])
 {
     v[0] = cx; v[1] = cy - r + 6; v[2] = cx - 7; v[3] = cy - r - 7; v[4] = cx + 7; v[5] = cy - r - 7;
 }
+static void cfg_v4_defaults(UbSettings *s)
+{
+    const char *st = "QRV UV-Beacon32", *ob = "POTA";
+    s->led_off = 0; s->geoid_off = -47; s->geoid_mode = 0; s->boot_s = 3; s->dim_s_i = 2;
+    s->bcn_mode = 0; s->fixed_iv_i = 4; s->prop_path = 0; s->timeslot = 0; s->mice_msg = 0;
+    s->telem_iv = 0; s->zone_bcn = 1; s->side1_act = 0; s->side2_act = 1;
+    s->qsy_on = 0; s->qsy_tone_i = 0; s->qsy_off_i = 0; s->rot_n = 1; s->eco_key_rst = 1; s->pad4 = 0;
+    s->qsy_freq = 14550000u;
+    zfill(s->status_txt, sizeof s->status_txt); for (uint32_t k = 0; st[k]; k++) s->status_txt[k] = st[k];
+    zfill(s->obj_name, sizeof s->obj_name); for (uint32_t k = 0; ob[k]; k++) s->obj_name[k] = ob[k];
+    zfill(s->rot_c, sizeof s->rot_c);
+    s->pad5[0] = s->pad5[1] = 0;
+}
+const uint16_t ub_min_iv_s[UB_NMINIV] = { 30, 60, 120, 180 };
+const uint8_t ub_ckmh[UB_NCKMH] = { 3, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 };
+const uint8_t ub_cmin_s[UB_NCMINS] = { 8, 10, 15, 20, 30 };
+
+static const uint32_t reg1_f[3] = { 14480000u, 43250000u, 0u };
+static const uint32_t reg2_f[4] = { 14439000u, 14493000u, 14557000u, 0u };
+static const uint32_t reg3_f[8] = { 14439000u, 14457500u, 14464000u, 14466000u, 14517500u, 43104000u, 43910000u, 0u };
+static const uint32_t *const reg_tab[UB_NREG] = { reg1_f, reg2_f, reg3_f };
+static const uint8_t reg_nf[UB_NREG] = { 3u, 4u, 8u };
+
+int ub_tx_band_ok(uint32_t f, uint32_t reg)
+{
+    uint32_t vhf_hi = reg == 0u ? 14600000u : 14800000u;
+    uint32_t uhf_lo = reg == 1u ? 42000000u : 43000000u;
+    uint32_t uhf_hi = reg == 1u ? 45000000u : 44000000u;
+    return (f >= 14400000u + UB_BAND_GUARD && f <= vhf_hi - UB_BAND_GUARD) ||
+           (f >= uhf_lo + UB_BAND_GUARD && f <= uhf_hi - UB_BAND_GUARD);
+}
+int ub_qsy_band_ok(uint32_t f)
+{
+    return (f >= 14400000u && f <= 14800000u) || (f >= 42000000u && f <= 45000000u);
+}
+uint32_t ub_reg_nfreq(uint32_t reg) { return reg_nf[reg < UB_NREG ? reg : 0u]; }
+int ub_reg_is_custom(uint32_t reg, uint32_t idx) { return idx + 1u >= ub_reg_nfreq(reg); }
+uint32_t ub_reg_freq(uint32_t reg, uint32_t idx, uint32_t custom_f)
+{
+    uint32_t r = reg < UB_NREG ? reg : 0u, n = reg_nf[r];
+    return idx + 1u < n ? reg_tab[r][idx] : custom_f;
+}
+uint32_t ub_reg_find_freq(uint32_t reg, uint32_t f, int is_custom)
+{
+    uint32_t r = reg < UB_NREG ? reg : 0u, n = reg_nf[r];
+    if (is_custom) return n - 1u;
+    for (uint32_t i = 0; i + 1u < n; i++) if (reg_tab[r][i] == f) return i;
+    return 0u;
+}
+static void sync_legacy_freq(UbSettings *s)
+{
+    uint32_t r = s->region < UB_NREG ? s->region : 0u, idx = s->freq_r;
+    if (ub_reg_is_custom(r, idx)) { s->freq_i = 5u; return; }
+    uint32_t f = ub_reg_freq(r, idx, s->custom_f);
+    if (r == 0u && f == 14480000u) s->freq_i = 0u;
+    else if (r == 0u && f == 43250000u) s->freq_i = 1u;
+    else if (r == 1u && f == 14439000u) s->freq_i = 2u;
+    else if (r == 2u && f == 14464000u) s->freq_i = 3u;
+    else if (r == 2u && f == 14466000u) s->freq_i = 4u;
+    else s->freq_i = 5u;
+}
+void ub_sb_profile_defaults(UbSettings *s, uint32_t pi)
+{
+    /* v0.52 recommended SmartBeacon defaults: Car 500m/30s, Bike 500m/60s, Walk 300m/120s, POTA 500m/120s */
+    static const uint8_t d_rad[4]  = { 4u, 4u, 3u, 4u };     /* 500, 500, 300, 500 m */
+    static const uint8_t d_min[4]  = { 0u, 1u, 2u, 2u };     /* 30, 60, 120, 120 s */
+    static const uint8_t d_st[4]   = { 2u, 2u, 2u, 2u };     /* 30 min */
+    static const uint8_t d_cd[4]   = { 30u, 30u, 60u, 0u };  /* deg (0 = Off) */
+    static const uint8_t d_ck[4]   = { 15u, 10u, 3u, 15u };  /* km/h */
+    static const uint8_t d_cm[4]   = { 15u, 20u, 30u, 15u }; /* corner hold-off s */
+    uint32_t i = pi & 3u;
+    s->p[i].radius_i = d_rad[i];
+    s->p_min_iv_i[i] = d_min[i];
+    s->p_stand_i[i]  = d_st[i];
+    s->p_cdeg[i]     = d_cd[i];
+    s->p_ckmh[i]     = d_ck[i];
+    s->p_cmin_s[i]   = d_cm[i];
+}
 void ub_cfg_defaults(UbSettings *s)
 {
-    static const char *const pn[4] = { "Car", "Bike", "Hike", "POTA" };
-    static const uint8_t ps[4] = { 0, 5, 6, 11 }, pr[4] = { 3, 2, 1, 4 }, pss[4] = { 9, 12, 7, 7 };
+#ifdef UB_LANG_DE
+    static const char *const pn[4] = { "Auto", "Fahrrad", "Zu Fu\x86", "POTA" };
+#else
+    static const char *const pn[4] = { "Car", "Bike", "On Foot", "POTA" };
+#endif
+    static const uint8_t ps[4] = { 0, 5, 6, 11 }, pss[4] = { 9, 4, 7, 7 };
+    static const uint8_t ppw[4] = { 3, 2, 1, 2 };
     zfill(s, sizeof *s);
     { const char *c = "N0CALL"; for (uint32_t k = 0; c[k]; k++) s->call[k] = c[k]; }
     for (uint32_t i = 0; i < 4; i++) {
         UbProfile *p = &s->p[i]; const char *cm = "UV-Beacon32";
-        for (uint32_t k = 0; pn[i][k]; k++) p->name[k] = pn[i][k];
-        p->st = ub_sym_tab[ps[i]][0]; p->sc = ub_sym_tab[ps[i]][1]; p->ssid = pss[i]; p->radius_i = pr[i]; p->power = 2;
+        for (uint32_t k = 0; pn[i][k] && k < 7u; k++) p->name[k] = pn[i][k];
+        p->st = ub_sym_tab[ps[i]][0]; p->sc = ub_sym_tab[ps[i]][1]; p->ssid = pss[i]; p->power = ppw[i];
         for (uint32_t k = 0; cm[k]; k++) p->comment[k] = cm[k];
+        ub_sb_profile_defaults(s, i);
+        s->p_ambig[i] = 0u;
     }
     s->path = 0; s->tel_cse = 1; s->tel_alt = 1; s->min_iv_i = 0; s->stand_i = 2; s->corner_deg = 30; s->corner_kmh = 15;
     s->csma = 1; s->txd_i = 1; s->disp_i = 1; s->bright = 80; s->tz_half = 2; s->lowbatt_dv = 68; s->gpx_on = 1; s->custom_f = 14480000u;
     for (uint32_t i = 0; i < UB_NZONES; i++) ub_zone_name_set(s, i, "");
     s->compass_up = 1; s->auto_beacon = 1; s->cfg_ver = (uint8_t)UB_CFG_VER;
+    cfg_v4_defaults(s);
+    s->region = 0u; s->freq_r = 0u; s->pad6[0] = s->pad6[1] = 0u;
+#ifdef UB_LANG_DE
+    s->pad4 |= 1u;
+#endif
+}
+static void cfg_v4_to_v5(UbSettings *s)
+{
+    for (uint32_t i = 0; i < 4u; i++) {
+        s->p_min_iv_i[i] = s->min_iv_i & 1u;
+        s->p_stand_i[i]  = s->stand_i < UB_NSTAND ? s->stand_i : 2u;
+        s->p_cdeg[i]     = s->corner_deg;
+        s->p_ckmh[i]     = s->corner_kmh ? s->corner_kmh : 15u;
+        s->p_cmin_s[i]   = (uint8_t)UB_CORNER_MIN_S;
+        s->p_ambig[i]    = 0u;
+    }
+    switch (s->freq_i) {
+    case 0u: s->region = 0u; s->freq_r = 0u; break;  /* R1 144.800 */
+    case 1u: s->region = 0u; s->freq_r = 1u; break;  /* R1 432.500 */
+    case 2u: s->region = 1u; s->freq_r = 0u; break;  /* R2 144.390 */
+    case 3u: s->region = 2u; s->freq_r = 2u; break;  /* R3 144.640 CN */
+    case 4u: s->region = 2u; s->freq_r = 3u; break;  /* R3 144.660 JP */
+    default: /* 5 = Custom: if only valid in Region 2, pick Region 2, else Region 1 */
+        if (!ub_tx_band_ok(s->custom_f, 0u) && ub_tx_band_ok(s->custom_f, 1u)) { s->region = 1u; s->freq_r = 3u; }
+        else { s->region = 0u; s->freq_r = 2u; }
+        break;
+    }
+    s->pad6[0] = s->pad6[1] = 0u;
 }
 int ub_cfg_migrate(UbSettings *s, uint32_t from_ver)
 {
-    if (from_ver != 1u && from_ver != 2u) return 0;
+    if (from_ver < 1u || from_ver > 4u) return 0;
     if (from_ver == 1u) {
         for (uint32_t i = 0; i < 4; i++) if (s->p[i].st == '/' && s->p[i].sc == '$') s->p[i].sc = ';';  /* v1 "HT" -> Portable */
         for (uint32_t i = 0; i < 2; i++) { s->z[i].pad[0] = s->z[i].pad[1] = 0; if (s->z[i].radius_i > 4u) s->z[i].radius_i = 2; }
         s->compass_up = 1;
     }
-    /* v2 -> v3: Home / Work keep position + radius; zones 3 + 4 start Off with default names; auto beacon On */
-    zfill(s->z34, sizeof s->z34);
-    for (uint32_t i = 0; i < UB_NZONES; i++) ub_zone_name_set(s, i, "");
-    s->auto_beacon = 1; s->pad3 = 0; s->cfg_ver = (uint8_t)UB_CFG_VER;
+    if (from_ver <= 2u) {
+        /* v2 -> v3: Home / Work keep position + radius; zones 3 + 4 start Off with default names; auto beacon On */
+        zfill(s->z34, sizeof s->z34);
+        for (uint32_t i = 0; i < UB_NZONES; i++) ub_zone_name_set(s, i, "");
+        s->auto_beacon = 1; s->pad3 = 0;
+    }
+    if (from_ver <= 3u) cfg_v4_defaults(s);
+    /* v4 -> v5: keep all existing settings, copy global SmartBeacon to all 4 profiles, map freq_i -> region/freq_r */
+    cfg_v4_to_v5(s);
+    s->cfg_ver = (uint8_t)UB_CFG_VER;
     return 1;
 }
 int ub_cfg_load(const UbFlash *f, UbJournal *j, UbSettings *s)
 {
-    static const uint16_t sz[2] = { UB_CFG_V2_SIZE, UB_CFG_V1_SIZE };
+    static const uint16_t sz[4] = { UB_CFG_V4_SIZE, UB_CFG_V3_SIZE, UB_CFG_V2_SIZE, UB_CFG_V1_SIZE };
     ub_cfg_defaults(s);
     j->ver = (uint16_t)UB_CFG_VER; j->found = 0;
-    if (ub_j_load(f, j, s, sizeof *s)) { ub_cfg_sanitize(s); return 3; }
-    for (uint32_t v = 2; v >= 1u; v--) {                    /* older records are prefixes of the v3 layout */
+    if (ub_j_load(f, j, s, sizeof *s)) { ub_cfg_sanitize(s); return (int)UB_CFG_VER; }
+    for (uint32_t v = 4u; v >= 1u; v--) {                    /* older records are prefixes of the v5 layout */
         ub_cfg_defaults(s);
         j->ver = (uint16_t)v; j->found = 0;
-        if (ub_j_load(f, j, s, sz[2u - v])) {
+        if (ub_j_load(f, j, s, sz[4u - v])) {
             ub_cfg_migrate(s, v);
             ub_cfg_sanitize(s);
             j->ver = (uint16_t)UB_CFG_VER;
@@ -742,11 +915,22 @@ int ub_cfg_load(const UbFlash *f, UbJournal *j, UbSettings *s)
 
 /* ======================= units + long standstill intervals ======================= */
 const uint16_t ub_stand_min[UB_NSTAND] = { 0, 15, 30, 60, 120, 240, 360, 480, 600, 720, 1080, 1440 };
+#ifdef UB_LANG_DE
+static int str_eq_c(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+#endif
+static void ub_sanitize_bytes(UbSettings *s);
 void ub_cfg_sanitize(UbSettings *s)
 {
-    if (s->imperial > 1u) s->imperial = 0;            /* units: 0 Metric (default), 1 Imperial */
+    ub_sanitize_bytes(s);
+#ifdef UB_LANG_DE
+    if (!(s->pad4 & 1u)) {
+        if (str_eq_c(s->p[0].name, "Car")) { const char *t = "Auto"; zfill(s->p[0].name, sizeof s->p[0].name); for (uint32_t k = 0; t[k]; k++) s->p[0].name[k] = t[k]; }
+        if (str_eq_c(s->p[1].name, "Bike")) { const char *t = "Fahrrad"; zfill(s->p[1].name, sizeof s->p[1].name); for (uint32_t k = 0; t[k]; k++) s->p[1].name[k] = t[k]; }
+        if (str_eq_c(s->p[2].name, "Hike") || str_eq_c(s->p[2].name, "On Foot")) { const char *t = "Zu Fu\x86"; zfill(s->p[2].name, sizeof s->p[2].name); for (uint32_t k = 0; t[k]; k++) s->p[2].name[k] = t[k]; }
+        s->pad4 |= 1u;
+    }
+#endif
     if (s->stand_i >= UB_NSTAND) s->stand_i = 2;      /* 30 min */
-    if (s->auto_beacon > 1u) s->auto_beacon = 1;      /* master auto-beacon switch: default On */
     for (uint32_t i = 0; i < 2; i++) {
         if (s->z34[i].radius_i > 4u) s->z34[i].radius_i = 0;
         if (s->z34[i].set > 1u) s->z34[i].set = 0;
@@ -755,6 +939,20 @@ void ub_cfg_sanitize(UbSettings *s)
         char t[UB_ZNAME]; const char *n = ub_zone_name(s, i); uint32_t k;
         for (k = 0; k < UB_ZNAME - 1u && n[k]; k++) t[k] = n[k];
         t[k] = 0; ub_zone_name_set(s, i, t);
+    }
+    if (s->geoid_off < -100 || s->geoid_off > 100) s->geoid_off = -47;
+    if (s->rot_n < 1u || s->rot_n > 3u) s->rot_n = 1;
+    if (s->eco_key_rst > 1u) s->eco_key_rst = 1;
+    if (!ub_qsy_band_ok(s->qsy_freq)) s->qsy_freq = 14550000u;
+    if (s->region >= UB_NREG) s->region = 0u;
+    if (s->freq_r >= ub_reg_nfreq(s->region)) s->freq_r = 0u;
+    for (uint32_t i = 0; i < 4u; i++) {
+        if (s->p_min_iv_i[i] >= UB_NMINIV) s->p_min_iv_i[i] = 0u;
+        if (s->p_stand_i[i] >= UB_NSTAND) s->p_stand_i[i] = 2u;
+        if (!(s->p_cdeg[i] == 0u || s->p_cdeg[i] == 20u || s->p_cdeg[i] == 30u || s->p_cdeg[i] == 45u || s->p_cdeg[i] == 60u)) s->p_cdeg[i] = 30u;
+        if (s->p_ckmh[i] != 3u && (s->p_ckmh[i] < 5u || s->p_ckmh[i] > 50u || s->p_ckmh[i] % 5u)) s->p_ckmh[i] = 15u;
+        if (!(s->p_cmin_s[i] == 8u || s->p_cmin_s[i] == 10u || s->p_cmin_s[i] == 15u || s->p_cmin_s[i] == 20u || s->p_cmin_s[i] == 30u)) s->p_cmin_s[i] = 15u;
+        if (s->p_ambig[i] > 4u) s->p_ambig[i] = 0u;
     }
 }
 /* ---------------- offline map packs (UBM3) ---------------- */
@@ -920,28 +1118,112 @@ static int txt_ok(const uint8_t *v, uint32_t n, uint32_t max)
     for (uint32_t i = 0; i < n; i++) if (v[i] < 0x20u || v[i] > 0x7Eu) return 0;
     return 1;
 }
+/* Common text field copy. Input is a separate BLE frame buffer. Validate before mutating config. */
+static int ub_txt_store(char *dst,uint32_t cap,const uint8_t *v,uint32_t n,uint32_t minimum)
+{
+    if(n<minimum || !txt_ok(v,n,cap-1u))return 0;
+    for(uint32_t i=0;i<cap;i++)dst[i]=i<n?(char)v[i]:0;
+    return 1;
+}
+/* Compact descriptor: low 9 bits = native byte offset; bit 9 = active profile; upper 6 bits = inclusive maximum.
+ * Only single-byte, zero-based unsigned fields use this table. Special validators stay explicit. */
+#define UBS_G(field,max) ((__builtin_offsetof(UbSettings,field)) | ((max)<<10) | (0u*sizeof(char[(__builtin_offsetof(UbSettings,field)>0 && __builtin_offsetof(UbSettings,field)<512 && sizeof(((UbSettings*)0)->field)==1 && (max)<64)?1:-1])))
+#define UBS_P(field,max) ((__builtin_offsetof(UbProfile,field)) | (1u<<9) | ((max)<<10) | (0u*sizeof(char[(__builtin_offsetof(UbProfile,field)<512 && sizeof(((UbProfile*)0)->field)==1 && (max)<64)?1:-1])))
+static const uint16_t ub_simple_desc[UB_BS_SB_DEF+1] = {
+    [UB_BS_SSID] = UBS_P(ssid, 15u),
+    [UB_BS_AUTOB] = UBS_G(auto_beacon, 1u),
+    [UB_BS_PROF] = UBS_G(prof, 3u),
+    [UB_BS_UNITS] = UBS_G(imperial, 1u),
+    [UB_BS_THEME] = UBS_G(theme, 3u),
+    [UB_BS_PATH] = UBS_G(path, 3u),
+    [UB_BS_POWER] = UBS_P(power, 4u),
+    [UB_BS_BATT] = UBS_G(app_batt, 1u),
+    [UB_BS_TELCSE] = UBS_G(tel_cse, 1u),
+    [UB_BS_TELALT] = UBS_G(tel_alt, 1u),
+    [UB_BS_RADIUS] = UBS_P(radius_i, 5u),
+    [UB_BS_CSMA] = UBS_G(csma, 1u),
+    [UB_BS_TXD] = UBS_G(txd_i, 2u),
+    [UB_BS_COMPASS] = UBS_G(compass_up, 1u),
+    [UB_BS_DISP] = UBS_G(disp_i, 4u),
+    [UB_BS_H12] = UBS_G(h12, 1u),
+    [UB_BS_ECO] = UBS_G(eco, 1u),
+    [UB_BS_GPX] = UBS_G(gpx_on, 1u),
+    [UB_BS_KEYLOCK] = UBS_G(keylock, 1u),
+    [UB_BS_LED] = UBS_G(led_off, 1u),
+    [UB_BS_GEOID_MODE] = UBS_G(geoid_mode, 2u),
+    [UB_BS_BOOT_S] = UBS_G(boot_s, 5u),
+    [UB_BS_DIM_S] = UBS_G(dim_s_i, 4u),
+    [UB_BS_BCN_MODE] = UBS_G(bcn_mode, 1u),
+    [UB_BS_FIXED_IV] = UBS_G(fixed_iv_i, (UB_NFIXED-1u)),
+    [UB_BS_PROP_PATH] = UBS_G(prop_path, 1u),
+    [UB_BS_TIMESLOT] = UBS_G(timeslot, 60u),
+    [UB_BS_MICE_MSG] = UBS_G(mice_msg, 6u),
+    [UB_BS_TELEM_IV] = UBS_G(telem_iv, 3u),
+    [UB_BS_ZONE_BCN] = UBS_G(zone_bcn, 1u),
+    [UB_BS_SIDE1] = UBS_G(side1_act, 5u),
+    [UB_BS_SIDE2] = UBS_G(side2_act, 5u),
+    [UB_BS_QSY_ON] = UBS_G(qsy_on, 1u),
+    [UB_BS_QSY_TONE] = UBS_G(qsy_tone_i, (UB_NCTCSS-1u)),
+    [UB_BS_QSY_OFF] = UBS_G(qsy_off_i, (UB_NQSYOFF-1u)),
+};
+#undef UBS_G
+#undef UBS_P
+static uint16_t ub_simple_lookup(uint32_t id) { return id <= UB_BS_SB_DEF ? ub_simple_desc[id] : 0u; }
+static uint8_t *ub_simple_ptr(UbSettings *s,uint16_t d) { return (d & 512u ? (uint8_t *)&s->p[s->prof & 3u] : (uint8_t *)s) + (d & 511u); }
+uint8_t *ub_cfg_simple_byte(UbSettings *s,uint32_t id) { uint16_t d=ub_simple_lookup(id); return d ? ub_simple_ptr(s,d) : 0; }
+/* Keep the original fallback values; use the same validated upper bounds as BLE. */
+static void ub_sanitize_bytes(UbSettings *s)
+{
+    static const uint8_t validate[][2] = {
+        {UB_BS_UNITS,0},
+        {UB_BS_AUTOB,1},
+        {UB_BS_LED,0},
+        {UB_BS_GEOID_MODE,0},
+        {UB_BS_BOOT_S,3},
+        {UB_BS_DIM_S,2},
+        {UB_BS_BCN_MODE,0},
+        {UB_BS_FIXED_IV,4},
+        {UB_BS_PROP_PATH,0},
+        {UB_BS_TIMESLOT,0},
+        {UB_BS_MICE_MSG,0},
+        {UB_BS_TELEM_IV,0},
+        {UB_BS_ZONE_BCN,1},
+        {UB_BS_SIDE1,0},
+        {UB_BS_SIDE2,1},
+        {UB_BS_QSY_ON,0},
+        {UB_BS_QSY_TONE,0},
+        {UB_BS_QSY_OFF,0},
+    };
+    for(uint32_t i=0;i<sizeof validate/sizeof validate[0];i++){
+        uint16_t d=ub_simple_lookup(validate[i][0]); uint8_t *p=ub_simple_ptr(s,d);
+        if(*p>(d>>10))*p=validate[i][1];
+    }
+}
+
 int ub_ble_set(UbSettings *s, uint32_t id, const uint8_t *v, uint32_t n)
 {
     UbProfile *p = &s->p[s->prof & 3u];
+    uint16_t d=ub_simple_lookup(id);
+    if (d) { if(n!=1u || v[0]>(d>>10))return 0; *ub_simple_ptr(s,d)=v[0]; return 1; }
     switch (id) {
     case UB_BS_CALL: { char c[8]; if (n < 3u || n > 6u || !txt_ok(v, n, 6u)) return 0; for (uint32_t i = 0; i < 8u; i++) c[i] = i < n ? (char)v[i] : 0;
         for (uint32_t i = 0; i < n; i++) if (c[i] >= 'a' && c[i] <= 'z') c[i] = (char)(c[i] - 32);
         if (!ub_call_valid(c)) return 0;
         for (uint32_t i = 0; i < 8u; i++) s->call[i] = c[i];
         return 1; }
-    case UB_BS_SSID: if (n != 1u || v[0] > 15u) return 0; p->ssid = v[0]; return 1;
-    case UB_BS_FREQ: if (n != 1u || v[0] > 5u) return 0; s->freq_i = v[0]; return 1;
+    case UB_BS_FREQ: if (n != 1u || v[0] > 5u) return 0; s->freq_i = v[0];
+        if (v[0] == 0u) { s->region = 0u; s->freq_r = 0u; }
+        else if (v[0] == 1u) { s->region = 0u; s->freq_r = 1u; }
+        else if (v[0] == 2u) { s->region = 1u; s->freq_r = 0u; }
+        else if (v[0] == 3u) { s->region = 2u; s->freq_r = 2u; }
+        else if (v[0] == 4u) { s->region = 2u; s->freq_r = 3u; }
+        else { s->freq_r = (uint8_t)(ub_reg_nfreq(s->region) - 1u); }
+        return 1;
     case UB_BS_CFREQ: { uint32_t f; if (n != 4u) return 0; f = rd32(v);
-        if (!((f >= 14400000u && f <= 14800000u) || (f >= 42000000u && f <= 45000000u))) return 0;
+        if (!ub_tx_band_ok(f, s->region)) return 0;
         s->custom_f = f; return 1; }
-    case UB_BS_AUTOB: if (n != 1u || v[0] > 1u) return 0; s->auto_beacon = v[0]; return 1;
     case UB_BS_SYM: if (n != 1u || v[0] >= UB_NSYM) return 0; p->st = ub_sym_tab[v[0]][0]; p->sc = ub_sym_tab[v[0]][1]; return 1;
-    case UB_BS_PROF: if (n != 1u || v[0] > 3u) return 0; s->prof = v[0]; return 1;
-    case UB_BS_UNITS: if (n != 1u || v[0] > 1u) return 0; s->imperial = v[0]; return 1;
-    case UB_BS_THEME: if (n != 1u || v[0] > 3u) return 0; s->theme = v[0]; return 1;
-    case UB_BS_PATH: if (n != 1u || v[0] > 3u) return 0; s->path = v[0]; return 1;
-    case UB_BS_POWER: if (n != 1u || v[0] > 4u) return 0; p->power = v[0]; return 1;
-    case UB_BS_COMMENT: if (!txt_ok(v, n, 35u)) return 0; for (uint32_t i = 0; i < 36u; i++) p->comment[i] = i < n ? (char)v[i] : 0; return 1;
+    case UB_BS_COMMENT: return ub_txt_store(p->comment,sizeof p->comment,v,n,0u);
     case UB_BS_ZONE: {                                     /* zone, radius_i, set, lat(4), lon(4) */
         int32_t la, lo; UbCfgZone *z; if (n != 11u || v[0] > 3u || v[1] > 4u || v[2] > 1u) return 0;
         la = (int32_t)rd32(v + 3); lo = (int32_t)rd32(v + 7);
@@ -950,26 +1232,32 @@ int ub_ble_set(UbSettings *s, uint32_t id, const uint8_t *v, uint32_t n)
     case UB_BS_ZNAME: { char b[UB_ZNAME]; if (n < 1u || (v[0] != 2u && v[0] != 3u) || !txt_ok(v + 1, n - 1u, UB_ZNAME - 1u)) return 0;
         for (uint32_t i = 0; i < UB_ZNAME; i++) b[i] = i < n - 1u ? (char)v[1 + i] : 0;
         ub_zone_name_set(s, v[0], b); return 1; }
-    case UB_BS_PNAME: if (n < 1u || n > 7u || !txt_ok(v, n, 7u)) return 0; for (uint32_t i = 0; i < 8u; i++) p->name[i] = i < n ? (char)v[i] : 0; return 1;
-    case UB_BS_BATT: if (n != 1u || v[0] > 1u) return 0; s->app_batt = v[0]; return 1;
-    case UB_BS_TELCSE: if (n != 1u || v[0] > 1u) return 0; s->tel_cse = v[0]; return 1;
-    case UB_BS_TELALT: if (n != 1u || v[0] > 1u) return 0; s->tel_alt = v[0]; return 1;
-    case UB_BS_RADIUS: if (n != 1u || v[0] > 5u) return 0; p->radius_i = v[0]; return 1;
-    case UB_BS_MINIV: if (n != 1u || v[0] > 1u) return 0; s->min_iv_i = v[0]; return 1;
-    case UB_BS_STAND: if (n != 1u || v[0] >= UB_NSTAND) return 0; s->stand_i = v[0]; return 1;
-    case UB_BS_CDEG: if (n != 1u || !(v[0] == 0u || v[0] == 20u || v[0] == 30u || v[0] == 45u || v[0] == 60u)) return 0; s->corner_deg = v[0]; return 1;
-    case UB_BS_CKMH: if (n != 1u || v[0] < 5u || v[0] > 50u || v[0] % 5u) return 0; s->corner_kmh = v[0]; return 1;
-    case UB_BS_CSMA: if (n != 1u || v[0] > 1u) return 0; s->csma = v[0]; return 1;
-    case UB_BS_TXD: if (n != 1u || v[0] > 2u) return 0; s->txd_i = v[0]; return 1;
-    case UB_BS_COMPASS: if (n != 1u || v[0] > 1u) return 0; s->compass_up = v[0]; return 1;
-    case UB_BS_DISP: if (n != 1u || v[0] > 4u) return 0; s->disp_i = v[0]; return 1;
+    case UB_BS_PNAME: /* local display name only; APRS text remains printable ASCII */
+        if (!n || n >= sizeof p->name) return 0;
+        for (uint32_t i = 0; i < n; i++) if (v[i] < 0x20u || v[i] > 0x86u || v[i] == 0x7Fu) return 0;
+        for (uint32_t i = 0; i < sizeof p->name; i++) p->name[i] = i < n ? (char)v[i] : 0;
+        return 1;
+    case UB_BS_MINIV: if (n != 1u || v[0] >= UB_NMINIV) return 0; s->p_min_iv_i[s->prof & 3u] = v[0]; s->min_iv_i = v[0] <= 1u ? v[0] : 1u; return 1;
+    case UB_BS_STAND: if (n != 1u || v[0] >= UB_NSTAND) return 0; s->p_stand_i[s->prof & 3u] = v[0]; s->stand_i = v[0]; return 1;
+    case UB_BS_CDEG: if (n != 1u || !(v[0] == 0u || v[0] == 20u || v[0] == 30u || v[0] == 45u || v[0] == 60u)) return 0; s->p_cdeg[s->prof & 3u] = v[0]; s->corner_deg = v[0]; return 1;
+    case UB_BS_CKMH: if (n != 1u || (v[0] != 3u && (v[0] < 5u || v[0] > 50u || v[0] % 5u))) return 0; s->p_ckmh[s->prof & 3u] = v[0]; s->corner_kmh = v[0]; return 1;
     case UB_BS_BRIGHT: if (n != 1u || v[0] < 10u || v[0] > 100u || v[0] % 10u) return 0; s->bright = v[0]; return 1;
     case UB_BS_TZ: if (n != 1u || (int8_t)v[0] < -24 || (int8_t)v[0] > 28) return 0; s->tz_half = (int8_t)v[0]; return 1;
-    case UB_BS_H12: if (n != 1u || v[0] > 1u) return 0; s->h12 = v[0]; return 1;
     case UB_BS_LOWB: if (n != 1u || v[0] < 60u || v[0] > 74u) return 0; s->lowbatt_dv = v[0]; return 1;
-    case UB_BS_ECO: if (n != 1u || v[0] > 1u) return 0; s->eco = v[0]; return 1;
-    case UB_BS_GPX: if (n != 1u || v[0] > 1u) return 0; s->gpx_on = v[0]; return 1;
-    case UB_BS_KEYLOCK: if (n != 1u || v[0] > 1u) return 0; s->keylock = v[0]; return 1;
+    case UB_BS_GEOID_OFF: if (n != 1u || (int8_t)v[0] < -100 || (int8_t)v[0] > 100) return 0; s->geoid_off = (int8_t)v[0]; return 1;
+    case UB_BS_QSY_FREQ: { uint32_t f; if (n != 4u) return 0; f = rd32(v); if (!ub_qsy_band_ok(f)) return 0; s->qsy_freq = f; return 1; }
+    case UB_BS_STATUS_TXT: return ub_txt_store(s->status_txt,sizeof s->status_txt,v,n,0u);
+    case UB_BS_OBJ_NAME: return ub_txt_store(s->obj_name,sizeof s->obj_name,v,n,1u);
+    case UB_BS_ROT1: return ub_txt_store(s->rot_c[0],sizeof s->rot_c[0],v,n,0u);
+    case UB_BS_ROT2: return ub_txt_store(s->rot_c[1],sizeof s->rot_c[1],v,n,0u);
+    case UB_BS_ROT_N: if (n != 1u || v[0] < 1u || v[0] > 3u) return 0; s->rot_n = v[0]; return 1;
+    case UB_BS_CMINS: if (n != 1u || !(v[0] == 8u || v[0] == 10u || v[0] == 15u || v[0] == 20u || v[0] == 30u)) return 0; s->p_cmin_s[s->prof & 3u] = v[0]; return 1;
+    case UB_BS_AMBIG: if (n != 1u || v[0] > 4u) return 0; s->p_ambig[s->prof & 3u] = v[0]; return 1;
+    case UB_BS_REGION: { uint32_t oldf; int oldc; if (n != 1u || v[0] >= UB_NREG) return 0;
+        oldc = ub_reg_is_custom(s->region, s->freq_r); oldf = ub_reg_freq(s->region, s->freq_r, s->custom_f);
+        s->region = v[0]; s->freq_r = (uint8_t)ub_reg_find_freq(s->region, oldf, oldc); sync_legacy_freq(s); return 1; }
+    case UB_BS_FREQR: if (n != 1u || v[0] >= ub_reg_nfreq(s->region)) return 0; s->freq_r = v[0]; sync_legacy_freq(s); return 1;
+    case UB_BS_SB_DEF: if (n > 1u) return 0; ub_sb_profile_defaults(s, n == 1u ? (v[0] & 3u) : s->prof); return 1;
     default: return 0;
     }
 }
@@ -1051,28 +1339,41 @@ uint32_t ub_b91(uint32_t v, uint32_t n, uint8_t *o)
 static uint32_t hund(int32_t u) { uint32_t a = (uint32_t)(u < 0 ? -u : u); return (a + 50u) / 100u; }   /* hundredths of a minute */
 uint32_t ub_mice_dest(const UbPos *p, char d[7])
 {
+    /* Mic-E message bits (A,B,C): 0=En Route(6), 1=In Service(5), 2=Returning(4), 3=Committed(3), 4=Special(2), 5=Priority(1), 6=Off Duty(7), 7=EMERGENCY(0) */
+    static const uint8_t mb[8] = { 6u, 5u, 4u, 3u, 2u, 1u, 7u, 0u };
+    uint32_t m = mb[p->mice_msg & 7u];
     uint32_t hl = hund(p->lat), deg = hl / 6000u, mn = (hl % 6000u) / 100u, hh = hl % 100u, lond = hund(p->lon) / 6000u;
     uint8_t dg[6] = { (uint8_t)(deg / 10u), (uint8_t)(deg % 10u), (uint8_t)(mn / 10u), (uint8_t)(mn % 10u), (uint8_t)(hh / 10u), (uint8_t)(hh % 10u) };
-    uint32_t bit[6] = { 1u, 1u, 0u, p->lat >= 0, lond < 10u || lond >= 100u, p->lon < 0 };   /* message A,B,C = 1,1,0 "En Route" */
-    for (uint32_t i = 0; i < 6u; i++) d[i] = (char)(bit[i] ? 'P' + dg[i] : '0' + dg[i]);
+    uint32_t bit[6] = { (m >> 2) & 1u, (m >> 1) & 1u, m & 1u, p->lat >= 0, lond < 10u || lond >= 100u, p->lon < 0 };
+    uint32_t amb = p->ambig > 4u ? 4u : p->ambig;
+    for (uint32_t i = 0; i < 6u; i++) {
+        if (amb && i >= 6u - amb) d[i] = (char)(bit[i] ? 'Z' : 'L');
+        else d[i] = (char)(bit[i] ? 'P' + dg[i] : '0' + dg[i]);
+    }
     d[6] = 0;
     return 6;
 }
 static uint32_t cmp_spd(uint32_t kn)            /* compressed speed byte value s: 1.08^s - 1 ~ knots */
 {
+#ifdef UB_FIXED_GEO
+    static const uint16_t threshold[89] = {1,1,1,1,1,1,1,1,1,2,2,2,2,2,3,3,3,3,4,4,4,5,5,6,6,7,7,8,8,9,10,11,12,13,14,15,16,17,19,20,22,24,26,28,30,33,35,38,41,45,48,52,56,61,66,71,77,83,90,97,105,113,122,132,143,154,167,180,194,210,227,245,265,286,309,334,360,389,420,454,490,530,572,618,667,721,778,841,908};
+    uint32_t i=0; while(i<89u && kn>=threshold[i])i++; return i;
+#else
     float v = 1.0f, best = 1e9f; uint32_t bs = 0;
     for (uint32_t s = 0; s < 90u; s++) { float e = v - 1.0f - (float)kn; if (e < 0) e = -e; if (e < best) { best = e; bs = s; } v *= 1.08f; }
     return bs;
+#endif
 }
 static uint32_t info_tail(const UbPos *p, uint8_t *o, uint32_t n, int alt)
 {
+    { uint32_t max_c = (alt && p->has_alt) ? 71u : 80u;
+      if (p->comment) for (const char *c = p->comment; *c && n < max_c; c++) o[n++] = (uint8_t)*c; }
     if (alt && p->has_alt) {
         int32_t a = p->alt_ft;
         o[n++] = '/'; o[n++] = 'A'; o[n++] = '=';
         if (a < 0) { o[n++] = '-'; n += dig(o + n, (uint32_t)(-a > 99999 ? 99999 : -a), 5); }
         else n += dig(o + n, (uint32_t)(a > 999999 ? 999999 : a), 6);
     }
-    if (p->comment) for (const char *c = p->comment; *c && n < 80; c++) o[n++] = (uint8_t)*c;
     if (p->batt_dv >= 0) {
         o[n++] = ' ';
         if (p->batt_dv >= 100) o[n++] = (uint8_t)('0' + p->batt_dv / 100);
@@ -1094,13 +1395,18 @@ static uint32_t info_comp(const UbPos *p, uint8_t *o)
 static uint32_t info_mice(const UbPos *p, uint8_t *o)
 {
     uint32_t n = 0, hn = hund(p->lon), deg = hn / 6000u, mn = (hn % 6000u) / 100u, hh = hn % 100u, kn = p->has_cse ? (p->speed_kn > 799u ? 799u : p->speed_kn) : 0u;
+    uint32_t amb = p->ambig > 4u ? 4u : p->ambig;
+    if (amb == 1u) hh = (hh / 10u) * 10u;
+    else if (amb == 2u) hh = 0u;
+    else if (amb == 3u) { mn = (mn / 10u) * 10u; hh = 0u; }
+    else if (amb >= 4u) { mn = 0u; hh = 0u; }
     uint32_t crs = p->has_cse ? (p->course % 360u ? p->course % 360u : 360u) : 0u, d;
     d = deg < 10u ? deg + 90u : deg < 100u ? deg : deg < 110u ? deg - 20u : deg - 100u;
     o[n++] = 0x60u;                           /* grave accent: Mic-E, current GPS data */
     o[n++] = (uint8_t)(d + 28u); o[n++] = (uint8_t)((mn < 10u ? mn + 60u : mn) + 28u); o[n++] = (uint8_t)(hh + 28u);
     { uint32_t sp = kn / 10u + 28u, dc = (kn % 10u) * 10u + crs / 100u + 28u; o[n++] = (uint8_t)(sp < 32u ? sp + 80u : sp); o[n++] = (uint8_t)(dc < 32u ? dc + 4u : dc); }  /* printable: +800 kn / +400 deg, removed by decoders */ o[n++] = (uint8_t)(crs % 100u + 28u);
     o[n++] = (uint8_t)p->sym_code; o[n++] = (uint8_t)p->sym_table;
-    if (p->has_alt) { int32_t m = (p->alt_ft * 3048 + (p->alt_ft >= 0 ? 5000 : -5000)) / 10000 + 10000; if (m < 0) m = 0; n += ub_b91((uint32_t)m, 3, o + n); o[n++] = '}'; }
+    if (p->has_alt && amb < 2u) { int32_t m = (p->alt_ft * 3048 + (p->alt_ft >= 0 ? 5000 : -5000)) / 10000 + 10000; if (m < 0) m = 0; n += ub_b91((uint32_t)m, 3, o + n); o[n++] = '}'; }
     return info_tail(p, o, n, 0);
 }
 void ub_ext_defaults(UbExtra *e) { zfill(e, sizeof *e); e->ver = 1; }
@@ -1151,3 +1457,213 @@ uint32_t ub_prof_px(int32_t a, int32_t lo, int32_t hi, uint32_t h)
     v = 1 + ((a - lo) * (int32_t)(h - 1u) + (hi - lo) / 2) / (hi - lo);   /* v0.46: 16-bit altitudes x short bar height fit in 32 bits */
     return v < 1 ? 1u : v > (int32_t)h ? h : (uint32_t)v;
 }
+
+
+/* ======================= v0.50 core additions ======================= */
+void ub_to_grid8(int32_t lat, int32_t lon, char out[9])
+{
+    char g[11]; ub_to_grid10(lat, lon, g);
+    for (uint32_t i = 0; i < 8u; i++) out[i] = g[i];
+    out[8] = 0;
+}
+
+/* Coarse global EGM96 geoid undulation (metres, int8): 9 lat rows (-80..+80 step 20) x 18 lon cols (-180..+160 step 20).
+ * South Germany (~48N, 10E) interpolates to ~+47 m. */
+int32_t ub_geoid_m(int32_t lat, int32_t lon)
+{
+    static const int8_t G[9][18] = {
+        { -30,-30,-28,-25,-20,-15,-10, -5,  0,  5,  8, 10,  5, -5,-15,-22,-28,-30 }, /* -80 */
+        { -35,-40,-42,-35,-20, -5, 10, 20, 25, 22, 15,  5, -8,-18,-25,-28,-30,-32 }, /* -60 */
+        { -15,-20,-22,-15, -2, 12, 18, 22, 26, 22, 12, -5,-20,-35,-42,-30,-15, -5 }, /* -40 */
+        {   5, -5,-12,-15, -8,  8, 22, 15,  5, 12, 18,  2,-25,-45,-35,  5, 28, 18 }, /* -20 */
+        {  12,  5, -5,-12, -5,  5, 15,  5,-15, 10, 20,  5,-40,-85,-55, 20, 58, 35 }, /*   0 */
+        {   8,  2,-15,-35,-38,-30,-18,-15,  8, 25, 12, -8,-35,-65,-30, 15, 40, 22 }, /* +20 */
+        {  -5,-15,-30,-35,-30,-25,-12,  5, 35, 52, 44, 12,-22,-38,-18, 15, 30, 10 }, /* +40 */
+        {   5,  0,-10,-25,-35,-32, -8, 25, 55, 52, 38, 10,-12,-25,-18,  2, 15, 10 }, /* +60 */
+        {  12, 10,  5,  0, -5,  2, 15, 25, 30, 28, 22, 15,  8,  2,  0,  5, 10, 12 }  /* +80 */
+    };
+    int32_t ly = (lat / 60000) + 800; /* tenths of deg + 800 -> 0..1600 */
+    if (ly < 0) ly = 0;
+    if (ly > 1600) ly = 1600;
+    int32_t lx = (lon / 60000) + 1800; /* 0..3600 */
+    while (lx < 0) lx += 3600;
+    while (lx >= 3600) lx -= 3600;
+    uint32_t r0 = (uint32_t)(ly / 200), r1 = r0 < 8u ? r0 + 1u : 8u;
+    int32_t fy = ly - (int32_t)(r0 * 200u);
+    uint32_t c0 = (uint32_t)(lx / 200) % 18u, c1 = (c0 + 1u) % 18u;
+    int32_t fx = lx - (int32_t)(c0 * 200u);
+    int32_t a = (int32_t)G[r0][c0] * (200 - fx) + (int32_t)G[r0][c1] * fx;
+    int32_t b = (int32_t)G[r1][c0] * (200 - fx) + (int32_t)G[r1][c1] * fx;
+    int32_t v = a * (200 - fy) + b * fy;
+    return v >= 0 ? (v + 20000) / 40000 : (v - 20000) / 40000;
+}
+int32_t ub_alt_geoid(int32_t raw_m, int32_t lat, int32_t lon, uint32_t mode, int32_t manual_off, int has_nmea_geoid)
+{
+    if (mode == 2u) return raw_m;
+    if (mode == 1u) return raw_m + manual_off;
+    return has_nmea_geoid ? raw_m : raw_m - ub_geoid_m(lat, lon);
+}
+
+const uint16_t ub_ctcss_t10[UB_NCTCSS] = {
+    0, 670, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148, 1188, 1230, 1273,
+    1318, 1365, 1413, 1462, 1514, 1567, 1622, 1679, 1738, 1799, 1862, 1928, 2035, 2107, 2181, 2257, 2336, 2418, 2503
+};
+const int16_t ub_qsy_off[UB_NQSYOFF] = { 0, -60, 60, -760, 760, -500, 500 };
+uint32_t ub_qsy_fmt(uint32_t freq_10hz, uint32_t tone_i, uint32_t off_i, char *out)
+{
+    uint32_t n = 0, mhz = freq_10hz / 100000u, khz = (freq_10hz % 100000u) / 100u;
+    n += dig((uint8_t *)out + n, mhz, 3); out[n++] = '.'; n += dig((uint8_t *)out + n, khz, 3);
+    out[n++] = 'M'; out[n++] = 'H'; out[n++] = 'z';
+    if (tone_i > 0u && tone_i < UB_NCTCSS) {
+        uint32_t hz = ub_ctcss_t10[tone_i] / 10u;   /* WB4APR freqspec.txt: truncate tenths (88.5 -> T088) */
+        out[n++] = ' '; out[n++] = 'T'; n += dig((uint8_t *)out + n, hz, 3);
+    }
+    if (off_i > 0u && off_i < UB_NQSYOFF) {
+        int32_t ov = ub_qsy_off[off_i];
+        out[n++] = ' '; out[n++] = ov < 0 ? '-' : '+';
+        n += dig((uint8_t *)out + n, (uint32_t)(ov < 0 ? -ov : ov), 3);
+    }
+    out[n] = 0;
+    return n;
+}
+uint32_t ub_comment_max(uint8_t fmt, int has_cse, int has_alt, uint32_t qsy_len)
+{
+    uint32_t used, cap = 80u;
+    if (fmt == UB_FMT_MICE) used = has_alt ? 13u : 9u;
+    else if (fmt == UB_FMT_COMP) { used = 14u; if (has_alt) cap = 71u; }
+    else { used = has_cse ? 27u : 20u; if (has_alt) cap = 71u; }
+    used += qsy_len;
+    return used >= cap ? 0u : (cap - used > 35u ? 35u : cap - used);
+}
+
+uint32_t ub_ax25_raw(const char *dest, const char *call, uint8_t ssid, uint8_t path, const uint8_t *info, uint32_t ilen, uint8_t *f)
+{
+    uint32_t n = 0, np = path == 0 ? 2u : path == 3 ? 0u : 1u;
+    n += put_addr(f + n, dest, 0, 0, 0);
+    n += put_addr(f + n, call, ssid, np == 0, 0);
+    if (path == 0 || path == 1) n += put_addr(f + n, "WIDE1", 1, np == 1, 0);
+    if (path == 0) n += put_addr(f + n, "WIDE2", 1, 1, 0);
+    if (path == 2) n += put_addr(f + n, "WIDE2", 1, 1, 0);
+    f[n++] = 0x03; f[n++] = 0xF0;
+    for (uint32_t i = 0; i < ilen; i++) f[n++] = info[i];
+    uint16_t c = ub_fcs(f, n);
+    f[n++] = (uint8_t)c; f[n++] = (uint8_t)(c >> 8);
+    return n;
+}
+uint32_t ub_aprs_status_frame(const char *call, uint8_t ssid, uint8_t path, const char *status, uint8_t *f)
+{
+    uint8_t o[80]; uint32_t n = 0;
+    o[n++] = '>';
+    if (status) for (const char *s = status; *s && n < 64u; s++) o[n++] = (uint8_t)*s;
+    return ub_ax25_raw("APZB32", call, ssid, path, o, n, f);
+}
+uint32_t ub_aprs_object_frame_a(const char *call, uint8_t ssid, uint8_t path, const char *name, uint32_t utc, int32_t lat, int32_t lon, char st, char sc, const char *comment, uint8_t ambig, uint8_t *f)
+{
+    uint8_t o[120]; uint32_t n = 0, y, mo, d, h, mi, s, wd, la0, lo0;
+    uint32_t alat = (uint32_t)(lat < 0 ? -lat : lat), alon = (uint32_t)(lon < 0 ? -lon : lon);
+    uint32_t hl = (alat + 50u) / 100u, hn = (alon + 50u) / 100u, amb = ambig > 4u ? 4u : ambig;
+    o[n++] = ';';
+    for (uint32_t i = 0; i < 9u; i++) {
+        char ch = (name && name[i]) ? name[i] : 0;
+        if (!ch) { while (i < 9u) { o[n++] = ' '; i++; } break; }
+        o[n++] = (uint8_t)ch;
+    }
+    o[n++] = '*';
+    if (utc) { ub_civil(utc, &y, &mo, &d, &h, &mi, &s, &wd); n += dig(o + n, d, 2); n += dig(o + n, h, 2); n += dig(o + n, mi, 2); }
+    else { n += dig(o + n, 11, 2); n += dig(o + n, 11, 2); n += dig(o + n, 11, 2); }
+    o[n++] = 'z';
+    la0 = n; n += dig(o + n, hl / 6000u, 2); n += dig(o + n, (hl % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hl % 100u, 2);
+    o[n++] = lat < 0 ? 'S' : 'N'; o[n++] = (uint8_t)st;
+    lo0 = n; n += dig(o + n, hn / 6000u, 3); n += dig(o + n, (hn % 6000u) / 100u, 2); o[n++] = '.'; n += dig(o + n, hn % 100u, 2);
+    o[n++] = lon < 0 ? 'W' : 'E'; o[n++] = (uint8_t)sc;
+    apply_ambig(o + la0, o + lo0, amb);
+    if (comment) for (const char *c = comment; *c && n < 100u; c++) o[n++] = (uint8_t)*c;
+    return ub_ax25_raw("APZB32", call, ssid, path, o, n, f);
+}
+uint32_t ub_aprs_object_frame(const char *call, uint8_t ssid, uint8_t path, const char *name, uint32_t utc, int32_t lat, int32_t lon, char st, char sc, const char *comment, uint8_t *f)
+{
+    return ub_aprs_object_frame_a(call, ssid, path, name, utc, lat, lon, st, sc, comment, 0u, f);
+}
+uint32_t ub_aprs_telem_frame(const char *call, uint8_t ssid, uint8_t path, uint32_t seq, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint8_t bits, uint8_t *f)
+{
+    uint8_t o[64]; uint32_t n = 0, v[5] = { a1, a2, a3, a4, a5 };
+    o[n++] = 'T'; o[n++] = '#'; n += dig(o + n, seq % 1000u, 3);
+    for (uint32_t i = 0; i < 5u; i++) { o[n++] = ','; n += dig(o + n, v[i] > 255u ? 255u : v[i], 3); }
+    o[n++] = ',';
+    for (uint32_t i = 0; i < 8u; i++) o[n++] = (bits & (0x80u >> i)) ? '1' : '0';
+    return ub_ax25_raw("APZB32", call, ssid, path, o, n, f);
+}
+uint32_t ub_aprs_telem_meta(const char *call, uint8_t ssid, uint8_t path, uint32_t kind, uint8_t *f)
+{
+    static const char *const body[3] = {
+        "PARM.Batt,Sats,Alt,Spd,HDOP",
+        "UNIT.V,Sat,m,kmh,",
+        "EQNS.0,0.04,0,0,1,0,0,10,-1000,0,1,0,0,0.1,0"
+    };
+    uint8_t o[80]; uint32_t n = 0; char addr[10]; uint32_t al = 0;
+    for (uint32_t i = 0; i < 6u && call[i]; i++) addr[al++] = call[i];
+    if (ssid) { addr[al++] = '-'; if (ssid >= 10u) addr[al++] = (char)('0' + ssid / 10u); addr[al++] = (char)('0' + ssid % 10u); }
+    o[n++] = ':';
+    for (uint32_t i = 0; i < 9u; i++) o[n++] = (uint8_t)(i < al ? addr[i] : ' ');
+    o[n++] = ':';
+    const char *b = body[kind % 3u];
+    while (*b && n < 78u) o[n++] = (uint8_t)*b++;
+    return ub_ax25_raw("APZB32", call, ssid, path, o, n, f);
+}
+
+uint8_t ub_prop_path(uint8_t base_path, uint32_t seq)
+{
+    if (base_path == 3u) return 3u;
+    if (base_path == 0u) return (seq & 3u) == 0u ? 0u : (seq & 3u) == 2u ? 1u : 3u;
+    return (seq & 1u) == 0u ? base_path : 3u;
+}
+int ub_timeslot_ok(uint32_t utc, uint8_t slot)
+{
+    if (!slot) return 1;
+    uint32_t s = utc % 60u, tgt = (uint32_t)(slot - 1u) % 60u;
+    return s == tgt || s == (tgt + 1u) % 60u;
+}
+const uint16_t ub_fixed_s[UB_NFIXED] = { 30, 60, 120, 180, 300, 600, 900, 1800 };
+
+uint32_t ub_speedo_max(uint8_t range, int imperial)
+{
+    static const uint16_t km[3] = { 60, 140, 260 }, mp[3] = { 40, 90, 160 };
+    return imperial ? mp[range % 3u] : km[range % 3u];
+}
+void ub_speedo_tick(UbSpeedoScale *sc, uint32_t spd10, int imperial)
+{
+    uint32_t up1 = imperial ? 350u : 550u, up2 = imperial ? 800u : 1250u;
+    uint32_t dn1 = imperial ? 250u : 400u, dn2 = imperial ? 600u : 950u;
+    if (!sc->smooth10 && spd10) sc->smooth10 = (uint16_t)(spd10 > 3000u ? 3000u : spd10);
+    else {
+        int32_t d = (int32_t)spd10 - (int32_t)sc->smooth10;
+        if (d > 300 || d < -300) sc->smooth10 = (uint16_t)(spd10 > 3000u ? 3000u : spd10);
+        else if (d) sc->smooth10 = (uint16_t)((int32_t)sc->smooth10 + (d > 0 ? (d + 2) / 3 : (d - 2) / 3));
+    }
+    if (spd10 >= up2) { sc->range = 2; sc->down_s = 0; return; }
+    if (spd10 >= up1 && sc->range < 1u) { sc->range = 1; sc->down_s = 0; return; }
+    if (sc->range == 2u) {
+        if (spd10 < dn2) { if (++sc->down_s >= 30u) { sc->range = 1; sc->down_s = 0; } }
+        else sc->down_s = 0;
+    } else if (sc->range == 1u) {
+        if (spd10 < dn1) { if (++sc->down_s >= 30u) { sc->range = 0; sc->down_s = 0; } }
+        else sc->down_s = 0;
+    } else sc->down_s = 0;
+}
+
+int ub_boot_hdr(const uint8_t h[16], UbBootHdr *b)
+{
+    uint16_t w = (uint16_t)rd16(h + 6), ht = (uint16_t)rd16(h + 8), fl = (uint16_t)rd16(h + 10), crc = (uint16_t)rd16(h + 12);
+    if (h[0] != 'U' || h[1] != 'B' || h[2] != 'B' || h[3] != 'M' || h[4] != 1u || w != UB_BOOT_W || ht != UB_BOOT_H) return 0;
+    b->w = w; b->h = ht; b->flags = fl; b->crc = crc;
+    return 1;
+}
+void ub_boot_mkhdr(uint16_t w, uint16_t h, uint16_t flags, uint16_t crc, uint8_t out[16])
+{
+    zfill(out, 16); out[0] = 'U'; out[1] = 'B'; out[2] = 'B'; out[3] = 'M'; out[4] = 1;
+    out[6] = (uint8_t)w; out[7] = (uint8_t)(w >> 8);
+    out[8] = (uint8_t)h; out[9] = (uint8_t)(h >> 8);
+    out[10] = (uint8_t)flags; out[11] = (uint8_t)(flags >> 8);
+    out[12] = (uint8_t)crc; out[13] = (uint8_t)(crc >> 8);
+}
+int ub_boot_write_ok(uint32_t off, uint32_t n) { return n >= 1u && n <= 256u && off + n <= UB_BOOT_SIZE && (off & 0xFFu) + n <= 256u; }

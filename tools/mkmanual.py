@@ -33,7 +33,7 @@ SCREENS = [
   "The arrow points to the goal and the distance is shown below it. While you move, the arrow is relative to your direction of travel (arrow = ahead); standing still it is north-up (N up).",
   "The goal's locator is shown in the middle; Bearing gives the direction in degrees. Waiting for GPS fix until the GPS has a position."]),
  ("Screen 4 - Offline Map", [
-  "Your position with a breadcrumb trail and a scale bar on the map you flashed (Germany overview or 1-4 Bundeslaender).",
+  "Your position with a breadcrumb trail and a scale bar on the map you flashed (Germany overview or 1-4 German federal states).",
   "UP/DOWN zoom, P1/P2 previous/next map, 2/8 pan north/south, 4/6 pan west/east, 0 back to your GPS position (follow), 5 town labels on/off.",
   "An uploaded GPX route is drawn as a blue line with a black outline. Without a map, P1/P2 work as on the Tracker."]),
  ("Screen 5 - FM radio", [
@@ -54,14 +54,23 @@ SCREENS = [
   "Key guide (TOOLS & DATA): one page per screen with every key; UP/DOWN or P1/P2 or # page through it."]),
 ]
 
-def menu_rows():
+def menu_rows(de=False):
+    lh = open("firmware/ub_lang.h").read().split("#else", 1)[0 if de else 1]
+    lmap = dict(re.findall(r'#define\s+(L_[A-Z0-9_]+)\s+"((?:[^"\\]|\\.)*)"', lh))
+    def expand_l(s): return re.sub(r'\b(L_[A-Z0-9_]+)\b', lambda m: '"%s"' % lmap.get(m.group(1), m.group(1)), s)
+    def table(marker):
+        a=src.index(marker)
+        if de: a=src.index(marker,a+len(marker))
+        return src[a:src.index('};',a)].split('=',1)[1]
+    def decode(s):
+        def conv(m): return "äöüÄÖÜß"[int(m[1],8)-128] if m[1] else "äöüÄÖÜß"[int(m[2],16)-128]
+        return re.sub(r'\\([2][0-7]{2})|\\x(8[0-6])', conv, s)
+    def strs(s): return [decode(x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', s)]
     en = re.search(r'enum \{ (MI_PROF[\s\S]*?) MI_N \};', src).group(1)
     names = [x.strip() for x in en.replace('\n', ' ').split(',') if x.strip()]
-    lab = re.findall(r'"((?:[^"\\]|\\.)*)"', src[src.index('static const char *const mi_lab[MI_N] = {'):src.index('};', src.index('static const char *const mi_lab[MI_N] = {'))].split('=', 1)[1])
-    lab = [l for l in lab]
-    hb = src[src.index('static const char *const mi_help[MI_N][2] = {'):]; hb = hb[:hb.index('\n};')]
-    hs = re.findall(r'"((?:[^"\\]|\\.)*)"', hb.split('=', 1)[1])
-    grp = re.findall(r'"((?:[^"\\]|\\.)*)"', re.search(r'grp_nm\[6\] = \{([^}]*)\}', src).group(1))
+    lab = strs(expand_l(table('static const char *const mi_lab[MI_N] = {')))
+    hs = strs(table('static const char *const mi_help[MI_N][2] = {'))
+    grp = strs(expand_l(re.search(r'grp_nm\[6\] = \{([^}]*)\}', src).group(1)))
     nav = re.search(r'static const uint8_t mnav\[\] = \{([\s\S]*?)\};', src).group(1)
     toks = re.findall(r'MH\((\d)\)|(MI_[A-Z0-9]+)', nav)
     assert len(names) == len(lab) == len(hs) // 2, (len(names), len(lab), len(hs))
@@ -69,11 +78,11 @@ def menu_rows():
     for g, n in toks:
         if g: out.append((grp[int(g)], [])); continue
         i = names.index(n); l = lab[i]
-        if l == '("About v" UB_VER)': l = 'About'
+        if n == 'MI_ABOUT': l = ('Info v' if de else 'About v') + re.search(r'#define UB_VER "([^"]+)"', open('firmware/ub32_a.h').read())[1]
         m = re.match(r'MI_Z(\d)(R|GPS|GRID|LL|N)$', n)
         if m and l.startswith(' '): l = 'Zone %s%s' % (m.group(1), {' rad.': ' radius', ' set GPS': ': set from GPS', ' grid': ' locator', ' lat,lon': ' lat,lon'}.get(l, l))
         h = (hs[2 * i] + ' ' + hs[2 * i + 1]).strip()
-        if n == 'MI_ALT': h = 'Send the altitude in the beacon (feet in the packet, as APRS requires).'
+        if n == 'MI_ALT' and not de: h = 'Send the altitude in the beacon (feet in the packet, as APRS requires).'
         out[-1][1].append((l.strip(), h))
     return out
 lab_fix = None
@@ -88,12 +97,15 @@ def screens_html():
         o.append('<h3>%s</h3><ul>%s</ul>' % (html.escape(t), ''.join('<li>%s</li>' % html.escape(x) for x in items)))
     o.append('</div>')
     return '\n'.join(o)
-def menu_html(rows):
-    o = ['<div class="card man" id="menuref"><h2>Every menu entry</h2><p class="dim">Generated from the firmware: the same labels and help lines the radio shows.</p>']
-    for g, items in rows:
-        o.append('<h3>%s</h3><table>%s</table>' % (html.escape(g), ''.join('<tr><td><b>%s</b></td><td>%s</td></tr>' % (html.escape(l), html.escape(h)) for l, h in items)))
+def menu_html(rows, rows_de):
+    o = ['<div class="card man" id="menuref"><h2><span class="leg-en">Every menu entry</span><span class="leg-de">Jeder Men&uuml;eintrag</span></h2><p class="dim"><span class="leg-en">Generated from the firmware: the same labels and help lines the radio shows.</span><span class="leg-de">Aus der Firmware erzeugt: dieselben Bezeichnungen und Hilfszeilen, die das Funkger&auml;t anzeigt.</span></p>']
+    for lang, group in [('en',rows),('de',rows_de)]:
+        o.append('<div class="leg-%s">' % lang)
+        for g, items in group:
+            o.append('<h3>%s</h3><table>%s</table>' % (html.escape(g), ''.join('<tr><td><b>%s</b></td><td>%s</td></tr>' % (html.escape(l), html.escape(h)) for l, h in items)))
+        o.append('</div>')
     o.append('</div>')
-    return '\n'.join(o)
+    return '\n'.join(o).replace('<div class="leg-en">\n','<div class="leg-en">').replace('<div class="leg-de">\n','<div class="leg-de">')
 def screens_md():
     o = []
     for t, items in SCREENS:
@@ -107,7 +119,7 @@ def menu_md(rows):
     return '\n'.join(o)
 rows = menu_rows()
 open(os.path.join(root, 'web', 'manual_screens.html'), 'w').write(screens_html())
-open(os.path.join(root, 'web', 'manual_menu.html'), 'w').write(menu_html(rows))
+open(os.path.join(root, 'web', 'manual_menu.html'), 'w').write(menu_html(rows, menu_rows(True)))
 rp = os.path.join(root, 'README.md'); r = open(rp).read()
 for tag, body in (('SCREENS', screens_md()), ('MENU', menu_md(rows))):
     a, b = '<!-- %s:BEGIN (generated by tools/mkmanual.py) -->' % tag, '<!-- %s:END -->' % tag

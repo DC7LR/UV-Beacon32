@@ -1,6 +1,7 @@
-/* wx_hw.h - low-level Baofeng UV-32 drivers taken VERBATIM from WaveX 9.0 (src/main.c), GPL-3.0.
- * Copyright (C) WaveX authors (https://wavexradio.com). Extracted unchanged for UV-Beacon32;
- * line ranges of WaveX main.c are noted at every piece. Only the glue between pieces is new. */
+/* wx_hw.h - low-level Baofeng UV-32 drivers derived from WaveX 9.0 (src/main.c), GPL-3.0.
+ * Copyright (C) WaveX authors (https://wavexradio.com). Modified and adapted for UV-Beacon32
+ * (changes include GPS HDOP/geoid NMEA parsing, side-key handling, font/glyph additions,
+ * Bluetooth update integration and glue code). WaveX main.c line ranges are noted per section. */
 /* ---- WaveX main.c 1-129: registers, cable serial, loader-frame watch, delay ---- */
 /* uv32-fw: custom firmware 7.4 for the Baofeng UV-32. Loaded through the radio's update loader
  * at 0x08001000; the loader is not touched. Transmit exists from 0.2: only while the talk button
@@ -270,12 +271,13 @@ static void lcd_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t co
 }
 
 #include "fonts.h"
+#include "ub_de_font.h"
 
 /* ---- keys ---------------------------------------------------------------------------- */
 #define K_NONE  0xFFu
 #define K_MULTI 0xFEu
-#define K_SIDE0 0x20u                         /* PF7 */
-#define K_SIDE1 0x21u                         /* PD2 */
+#define K_SIDE0 0x20u                         /* PD2 (upper side key S1) */
+#define K_SIDE1 0x21u                         /* PF7 (lower side key S2, hold 3s = SOS) */
 
 static void settle(void)
 {
@@ -290,11 +292,11 @@ static void settle(void)
 static uint32_t scan(void)
 {
     uint32_t found = K_NONE, count = 0, ground;
-    if (!(R16(GPIOF + IDR) & (1u << 7))) {
+    if (!(R16(GPIOD + IDR) & (1u << 2))) {
         found = K_SIDE0;
         count++;
     }
-    if (!(R16(GPIOD + IDR) & (1u << 2))) {
+    if (!(R16(GPIOF + IDR) & (1u << 7))) {
         found = K_SIDE1;
         count++;
     }
@@ -510,6 +512,19 @@ static uint32_t mix(uint32_t f, uint32_t b, uint32_t a)
     return ((f * a + b * (3u - a)) * 171u) >> 9;
 }
 
+/* The original glyph bytes are losslessly packed in fonts.h. Each glyph has its decoded length and an independent nibble stream. */
+static uint32_t font_nibble(const uint8_t *p, uint32_t *n)
+{
+    uint32_t k = (*n)++, v = p[k >> 1];
+    return (k & 1u) ? v & 15u : v >> 4;
+}
+/* Shared packed-byte decoder: both opaque text and transparent map labels consume this stream. */
+static uint32_t font_packed_byte(const Font *f, const uint8_t *p, uint32_t *n)
+{
+    uint32_t t = font_nibble(p, n);
+    if (t == 15u) { uint32_t hi = font_nibble(p, n); return (hi << 4) | font_nibble(p, n); }
+    return f->dict[t];
+}
 static void text(const Font *f, uint32_t x, uint32_t y, const char *s, uint32_t fg, uint32_t bg)
 {
     uint32_t sh[4];
@@ -518,19 +533,30 @@ static void text(const Font *f, uint32_t x, uint32_t y, const char *s, uint32_t 
     for (uint32_t a = 0; a < 4; a++)
         sh[a] = (mix(fg >> 11, bg >> 11, a) << 11) | (mix((fg >> 5) & 63u, (bg >> 5) & 63u, a) << 5) | mix(fg & 31u, bg & 31u, a);
     for (; *s; s++, x += f->w) {
-        uint32_t c = (uint8_t)*s - f->first, acc = 0, left = 0, i = 0, a = 0, b = 0;
+        uint32_t ch = (uint8_t)*s, c = ch - f->first, acc = 0, left = 0, i = 0, a = 0, b = 0;
+        const uint8_t *p = 0; uint32_t packed = 0, nib = 0;
         if (x + f->w > WIDTH)
             break;
-        if (c < f->count) {                        /* outside the font: blank. 8.5b: the glyph's kept bytes are */
-            a = f->lead[c];                        /* a .. b of its full cell; the rest is background */
-            b = a + f->off[c + 1u] - f->off[c];
+        if (ch >= 0x80u && ch <= 0x86u && (f == &F0_SML || f == &F0_MED)) {
+            a = 0; b = f->stride;
+            p = (f == &F0_MED) ? ub_de_med[ch - 0x80u] : ub_de_sml[ch - 0x80u];
+        } else
+        {
+            if (c < f->count) {
+                a = f->lead[c];
+                p = f->bits + f->off[c];
+                b = a + *p++; packed = 1u;
+            }
         }
-        const uint8_t *p = f->bits + (c < f->count ? f->off[c] : 0u) - a;
         knob_poll();
         lcd_window(x, y, f->w, f->h);
         for (uint32_t n = (uint32_t)f->w * f->h; n; n--) {
             if (!left) {
-                acc = i >= a && i < b ? p[i] : 0u;
+                acc = 0;
+                if (i >= a && i < b) {
+                    if (packed) acc = font_packed_byte(f, p, &nib);
+                    else acc = *p++;
+                }
                 i++;
                 left = 4;
             }
@@ -675,7 +701,7 @@ static uint32_t gq_r, gps_bytes, gps_lines, gps_bad, gps_new, gps_view, gps_arro
 static char gl[100];
 static uint32_t gl_n;
 static char g_time[9], g_lat[14], g_lon[15], g_alt[8], g_date[9];
-static uint32_t g_sats, g_kn10, g_course, g_valid;
+static uint32_t g_sats, g_kn10, g_course, g_valid, g_hdop10, g_geoid_ok;
 static int32_t g_lati, g_loni;                    /* position in 1/10000 minute of arc, south and west negative */
 
 void gps_isr(void)
@@ -794,6 +820,8 @@ static void gps_line(void)
         g_fix = (uint32_t)(f[6][0] > '0' && f[6][0] <= '9');
         g_sats = gnum10(f[7]);
         g_sats = (g_sats * 6554u) >> 16;           /* tenths back to a whole number */
+        g_hdop10 = gnum10(f[8]);
+        g_geoid_ok = (n >= 12u && f[11][0] && (f[11][0] != '0' || (f[11][1] == '.' && f[11][2] != '0')));
         gcopy(g_alt, f[9], sizeof g_alt);
         if (g_fix) {
             g_lati = f[3][0] == 'S' ? -gcoord(f[2], 2) : gcoord(f[2], 2);

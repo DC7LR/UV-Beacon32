@@ -1,17 +1,19 @@
 /* UV-Beacon32 - APRS-only tracker firmware for the Baofeng UV-32.
  * Copyright (C) 2026 Alexander Hafner, DC7LR. GPL-3.0-or-later.
- * Built on WaveX (GPL-3.0, https://wavexradio.com): all low-level drivers in wx_hw.h are WaveX's, unchanged,
+ * Built on WaveX (GPL-3.0, https://wavexradio.com): the low-level drivers in wx_hw.h are derived from WaveX 9.0
+ * and adapted for UV-Beacon32 (see firmware/wx_hw.h for a summary of modifications),
  * and the radio-chip set-up below follows WaveX's rf_start / rf_tune / tx_start / tx_stop / ap_send. Thank you, WaveX. */
 #include "wx_hw.h"
 #include "core/ub_core.h"
+#include "ub_lang.h"
 static uint32_t tick_seed_, gps_on;
 #define FM_SDA (1u << 4)
 #define FM_SCL (1u << 5)
 #define FM_SEL (1u << 13)
 
-#define UB_VER "0.48.0"
+#define UB_VER "0.52.3"
 #define UB_VER_MAJ 0u
-#define UB_VER_MIN 48u   /* cable/BLE V reply carries major.minor only (0.48); the patch digit is display-only */
+#define UB_VER_MIN 52u   /* cable/BLE V reply carries major.minor only (0.52); the patch digit is display-only */
 /* ---------------- libc bits the compiler may call ---------------- */
 void *memcpy(void *d, const void *s, unsigned n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
 void *memset(void *d, int c, unsigned n) { uint8_t *a = d; while (n--) *a++ = (uint8_t)c; return d; }
@@ -45,15 +47,15 @@ typedef UbSettings Settings;
 static Settings S;
 static const uint16_t radius_m[6] = { 50, 100, 200, 300, 500, 1000 };
 static const uint16_t zone_m[5] = { 0, 250, 500, 1000, 2000 };
-static const uint8_t min_iv_s[2] = { 30, 60 };
+/* v0.52: ub_min_iv_s[4] = {30,60,120,180} in ub_core.h */
 #define stand_min ub_stand_min
 static const uint16_t txd_ms[3] = { 150, 300, 500 };
 static const uint8_t disp_s[5] = { 15, 30, 60, 120, 0 };
-static const uint32_t freq_tab[6] = { 14480000u, 43250000u, 14439000u, 14464000u, 14466000u, 0 };
-static const char *const freq_nm[6] = { "EU 144.800", "EU70 432.500", "ITU2 144.390", "ITU3 144.640", "ITU3 144.660", "Custom" };
+static const uint8_t dim_s[5] = { 0, 15, 30, 60, 120 };
+/* v0.52: IARU region frequency tables in ub_core.h / ub32.c */
 static const char *const pow_nm[5] = { "0.1W", "0.4W", "1.6W", "6.4W", "Max" };
-static const char *const path_nm[4] = { "WIDE1,WIDE2", "WIDE1-1", "WIDE2-1", "Direct" };
-static const char *const theme_nm[4] = { "Auto Sun", "Dark", "Night Red", "Day" };
+static const char *const path_nm[4] = { "WIDE1,WIDE2", "WIDE1-1", "WIDE2-1", L_TEXT("Direct", "Direkt") };
+static const char *const theme_nm[4] = { L_TH_AUTO, L_TH_DARK, L_TH_RED, L_TH_SUN };
 #define sym_tab ub_sym_tab
 #define sym_nm ub_sym_nm
 #define sym_index ub_sym_index
@@ -98,11 +100,19 @@ static UbGpx GX;
 /* ---------------- state ---------------- */
 enum { SC_TRACK, SC_SPEEDO, SC_PARK, SC_MENU, SC_EDIT, SC_STATS, SC_HIST, SC_CONFIRM, SC_SUB, SC_ABOUT, SC_MAP, SC_KEYS, SC_FM };
 static uint32_t park_arm;   /* v0.46 */
-static uint32_t scr, up_s, ck_t, ck_last, ck_tb, ck_ok, bl_dark, bl_idle_s, is_day, park_home, msg_t;
+static uint32_t scr, up_s, ck_t, ck_last, ck_tb, ck_ok, bl_dark, bl_dimmed, bl_idle_s, is_day, park_home, msg_t;
+static uint32_t last_s, bcn_retry_t, zone_bcn_pend;
+static void redraw(int full);
 static char msg[24];
 static uint32_t kmh10, alt_ok, gps_cycle_t, gps_off_until, still_s, cp4819, rf_band, cal_ok, cal_mic, xt_x, tx_r40, txing;
 static int32_t alt_m, last_log_lat, last_log_lon;
 static uint32_t last_log_t, last_log_cse, csma_busy, auto_reason, tx_count_s;
+static uint32_t gps_fix_t, eco_have, was_in_zone, bcn_seq, telem_seq, rot_idx;
+typedef struct { uint8_t mask, path, bits, tries; uint32_t seq, next_t, a1, a2, a3, a4, a5; } TelemQ;
+static TelemQ TQ;
+static uint32_t man_pend, man_until;
+static int32_t eco_lat, eco_lon;
+static UbSpeedoScale SPD;
 static UbBeaconState BS;
 static uint32_t g_time_ok;
 
@@ -132,6 +142,11 @@ static void ck_poll(void)
     uint32_t c = R32(ck_tb + 0x24) & 0xFFFFu;
     ck_t += (c - ck_last) & 0xFFFFu; ck_last = c;
 }
+static void up_s_catchup(void)
+{
+    ck_poll();
+    while (ck_ok && ck_t - last_s >= 2000u) { last_s += 2000u; up_s++; }
+}
 static uint32_t gps_utc(void)        /* WaveX's utc_now (GPS sentence time), through the core's calendar */
 {
     if (!g_time[0] || !g_date[0]) return 0;
@@ -149,9 +164,10 @@ static uint32_t utc_now(void) { return ub_clk_now(&CLK, up_s); }
 
 /* ---------------- backlight (WaveX bl_on/bl_off with TIM14 PWM) ---------------- */
 #define TIM14_BASE 0x40002000u
-static void bl_on(void)
+static uint32_t theme_now(void);
+static void bl_pwm(uint32_t b)
 {
-    uint32_t b = S.bright < 10u ? 10u : S.bright > 100u ? 100u : S.bright;
+    if (b < 10u) b = 10u;
     if (b >= 100u) {
         R32(TIM14_BASE) = 0;
         R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (1u << 8);
@@ -163,6 +179,14 @@ static void bl_on(void)
     R32(GPIOA + 0x20) = (R32(GPIOA + 0x20) & ~(0xFu << 16)) | (4u << 16);
     R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (2u << 8);
 }
+static void bl_on(void)
+{
+    uint32_t b = S.bright < 10u ? 10u : S.bright > 100u ? 100u : S.bright;
+    if (theme_now() == 2u && b > 25u) b = 25u;   /* Night-Red: auto-dimmed backlight */
+    bl_dimmed = 0;
+    bl_pwm(b);
+}
+static void bl_dim(void) { bl_dimmed = 1; bl_pwm(15u); }
 static void bl_off(void)
 {
     R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (1u << 8);
@@ -210,11 +234,12 @@ static void draw_bits(int32_t x, int32_t y, const uint16_t *rows, uint32_t nr, u
         }
     }
 }
-/* ---------------- official APRS symbols (aprs.fi set by OH7LZB, cited by how.aprs.works) - same order as ub_sym_tab ----------------
-   16x16 sprites in up to 3 colours of the official artwork (tools/mkicons.py -> ub_icons.h). Dark theme: colours lifted
-   so black outlines stay visible; Day: the official colours; Night Red: every colour turned into a red of the same
+/* ---------------- original CC0-1.0 APRS graphics created for UV-Beacon32 - same order as ub_sym_tab ----------------
+   16x16 sprites in up to 3 colours of the original artwork (tools/mkicons.py -> ub_icons.h). Dark theme: colours lifted
+   so black outlines stay visible; Day: the original colours; Night Red: every colour turned into a red of the same
    brightness (keeps night vision). Transparent pixels are left alone (map lines show through). */
 #include "ub_icons.h"
+#include "ub_icons_packed.h"
 static uint32_t sym_col(uint32_t c)
 {
     if (theme_now() == 2u) {
@@ -230,8 +255,10 @@ static void draw_sym(int32_t x, int32_t y, uint32_t i, uint32_t sc, uint32_t clr
     pl = ub_ic_pal[i] + (theme_now() == 3u ? 3u : 0u);
     for (uint32_t k = 0; k < 3u; k++) col[k + 1u] = sym_col(pl[k]);
     if (clr) rect(x, y, (int32_t)(16u * sc), (int32_t)(16u * sc), clr);
-    for (uint32_t r = 0; r < 16u; r++) {
-        uint32_t bits = ub_ic_px[i][r];
+    const uint32_t *rows=ub_ic_rows+ub_ic_off[i]; uint32_t mask=ub_ic_mask[i];
+    for (uint32_t r = 0; r < 16u; r++,mask>>=1) {
+        if (!(mask&1u)) continue;
+        uint32_t bits = *rows++;
         for (uint32_t c = 0; c < 16u; c++) {
             uint32_t v = (bits >> (30u - 2u * c)) & 3u, s0 = c;
             if (!v) continue;
@@ -254,12 +281,12 @@ static void text_x2(uint32_t x, uint32_t y, const char *s, uint32_t fg)
     uint8_t *px = (uint8_t *)0x20002000u;     /* spare memory above the stack (as WaveX uses it) */
     uint32_t cf = cx(fg), cb = cx(C_BG);
     for (; *s; s++, x += f->w * 2u) {
-        uint32_t c = (uint8_t)*s - f->first, a = 0, b = 0, i = 0, left = 0, acc = 0;
+        uint32_t c = (uint8_t)*s - f->first, a = 0, b = 0, i = 0, left = 0, acc = 0, nib = 0;
         if (x < SX || x + f->w * 2u > SR || y < SY || y + f->h * 2u > SB) break;   /* safe area */
-        if (c < f->count) { a = f->lead[c]; b = a + f->off[c + 1u] - f->off[c]; }
-        const uint8_t *p = f->bits + (c < f->count ? f->off[c] : 0u) - a;
+        const uint8_t *p = 0;
+        if (c < f->count) { a = f->lead[c]; p = f->bits + f->off[c]; b = a + *p++; }
         for (uint32_t n = 0; n < (uint32_t)f->w * f->h; n++) {
-            if (!left) { acc = i >= a && i < b ? p[i] : 0u; i++; left = 4; }
+            if (!left) { acc = i >= a && i < b ? font_packed_byte(f, p, &nib) : 0u; i++; left = 4; }
             px[n] = (uint8_t)((acc >> 6) & 3u); acc <<= 2; left--;
         }
         lcd_window(x, y, f->w * 2u, f->h * 2u);
@@ -361,7 +388,7 @@ static uint32_t pa_reg(uint32_t f, uint32_t step)
     if (step == 3u) return (((lo + pa_bias(f, 1)) >> 1) << 8) | 0xD7u;   /* 6.4W: halfway low..mid bias (was mid, 8.4 W) */
     return (pa_bias(f, 2) << 8) | 0xFFu;                       /* Max: the factory high row (unchanged) */
 }
-static uint32_t tx_band_ok(uint32_t f) { return (f >= 14400000u && f <= 14800000u) || (f >= 42000000u && f <= 45000000u); }
+static uint32_t tx_band_ok(uint32_t f) { return (uint32_t)ub_tx_band_ok(f, S.region); }
 static void tx_on(uint32_t f, uint32_t step)  /* WaveX tx_start for a plain channel (no tones) */
 {
     R32(GPIOC + BRR) = SPK;
@@ -384,7 +411,7 @@ static void tx_on(uint32_t f, uint32_t step)  /* WaveX tx_start for a plain chan
     rf_write(0x30, 0xC1FE);
     if (cp4819) rf_write(0x50, 0x3B18);
     rf_write(0x36, pa_reg(f, step));
-    R32(GPIOC + BSRR) = (f < 30000000u ? TX_B : TX_A) | (1u << 6);
+    R32(GPIOC + BSRR) = (f < 30000000u ? TX_B : TX_A) | (S.led_off ? 0u : (1u << 6));
     txing = 1;
 }
 static void tx_off(void)                      /* WaveX tx_stop, then back to sleep */
@@ -400,6 +427,9 @@ static void tx_off(void)                      /* WaveX tx_stop, then back to sle
 static uint32_t ap_t;
 static void ap_wait_bit(void)
 {
+#ifdef UB_HOST
+    return;
+#endif
     uint32_t left = 80000u;
     while (left) {
         uint32_t now = SYST_CVR, d = ap_t >= now ? ap_t - now : ap_t + 96000u - now;
@@ -408,10 +438,19 @@ static void ap_wait_bit(void)
     }
 }
 static void ap_emit(void *ctx, uint32_t tone) { (void)ctx; rf_write(0x71, tone ? 22714u : 12389u); ap_wait_bit(); }
-static uint32_t cur_freq(void) { return S.freq_i < 5u ? freq_tab[S.freq_i] : S.custom_f; }
+static uint32_t cur_freq(void) { return ub_reg_freq(S.region, S.freq_r, S.custom_f); }
 static uint32_t batt_dv(void) { return (batt * 84u * 377u) >> 16; }
+#ifdef UB_HOST
+static uint32_t host_csma_busy, host_tx_cnt, host_last_flen, host_last_pwr;
+static uint8_t host_last_frame[180];
+static char host_last_tag[12];
+#endif
 static uint32_t csma_clear(uint32_t f)        /* listen ~0.4 s: busy when the chip's squelch says signal 3 looks running */
 {
+#ifdef UB_HOST
+    (void)f;
+    return !host_csma_busy;
+#endif
     uint32_t run = 0;
     rf_rx(f);
     delay_ms(30);
@@ -424,29 +463,50 @@ static uint32_t csma_clear(uint32_t f)        /* listen ~0.4 s: busy when the ch
 }
 static void note(const char *s) { uint32_t i = 0; for (; s[i] && i < 23u; i++) msg[i] = s[i]; msg[i] = 0; msg_t = 4; }
 static uint8_t fm_run; static void fm_pause(void); static void fm_resume(void);
-static uint32_t beacon_go(uint32_t manual)
+static uint32_t batt_pct(void)
 {
-    uint8_t f[160]; char call[8]; uint32_t n, fr = cur_freq();
-    UbPos p;
-    if (!ub_call_valid(S.call)) { note("NO CALLSIGN: set it"); return 0; }
-    if (!g_fix) { note("No GPS fix"); return 0; }
-    if (!tx_band_ok(fr)) { note("Freq not allowed"); return 0; }
-    memcpy(call, S.call, 8);
-    p.call[0] = 0; for (n = 0; n < 7; n++) p.call[n] = call[n];
-    p.ssid = P.ssid; p.path = S.path; p.sym_table = P.st; p.sym_code = P.sc; p.lat = g_lati; p.lon = g_loni;
-    p.has_cse = S.tel_cse; p.course = g_course; p.speed_kn = (g_kn10 + 5u) / 10u;
-    p.has_alt = S.tel_alt && alt_ok; p.alt_ft = alt_m < 0 ? -(int32_t)ub_ft((uint32_t)-alt_m) : (int32_t)ub_ft((uint32_t)alt_m);   /* APRS: feet, always */ p.comment = P.comment; p.batt_dv = S.app_batt && batt ? (int)batt_dv() : -1; p.fmt = E.pkt_fmt < UB_NFMT ? E.pkt_fmt : UB_FMT_PLAIN;
-    n = ub_ax25_frame(&p, f);
+    uint32_t dv = batt ? batt_dv() : 0u;
+    if (dv <= 64u) return 0u;
+    if (dv >= 84u) return 100u;
+    return (dv - 64u) * 5u;
+}
+/* TX banner overlay: drawn ONLY when the display is already on (!bl_dark); never wakes a sleeping screen */
+static void tx_banner(uint32_t fr, uint32_t pwr, const char *tag)
+{
+    char b[28]; uint32_t n = 0, mhz = fr / 100000u, khz = (fr % 100000u) / 100u;
+    if (bl_dark) return;
+    rect(SX, SY + 22, SW, 26, C_RED);
+    rect(SX + 1, SY + 23, SW - 2, 24, C_BG);
+    rect(SX + 2, SY + 24, SW - 4, 22, C_RED);
+    while (tag[n] && n < 8u) { b[n] = tag[n]; n++; }
+    b[n++] = ' ';
+    n += ub_utoa(mhz, b + n, 3); b[n++] = '.'; n += ub_utoa(khz, b + n, 3);
+    b[n++] = ' ';
+    { const char *pw = pow_nm[pwr % 5u]; while (*pw && n < 26u) b[n++] = *pw++; }
+    b[n] = 0;
+    stxt(&F_SML, SX + (SW - (int32_t)(n * 8u)) / 2, SY + 27, b, C_TEXT, C_RED);
+}
+static uint32_t tx_frame(const uint8_t *f, uint32_t n, uint32_t fr, uint32_t pwr, const char *tag, uint32_t mode)
+{
+    if (!tx_band_ok(fr)) { note(L_FREQ_BAD); return 0; }
     if (S.csma) {
-        uint32_t ok = 0;
-        for (uint32_t tries = 0; tries < 5u && !ok; tries++) {
+        uint32_t ok = csma_clear(fr);
+        if (!ok && mode == 2u) {                       /* SOS: wait briefly, then transmit anyway */
+            csma_busy = 1; delay_ms(300u);
             ok = csma_clear(fr);
-            if (!ok) { csma_busy = 1; delay_ms(400u + ((tick_seed_ * 37u) & 511u)); }
+            if (!ok) { delay_ms(300u); ok = 1; }
         }
-        if (!ok) { rf_sleep(); note(manual ? "CSMA BUSY: try again" : "CSMA BUSY"); return 0; }
+        if (!ok) { csma_busy = 1; rf_sleep(); note(L_CSMA_BUSY); return 0; }
     }
     csma_busy = 0;
-    tx_on(fr, P.power);
+#ifdef UB_HOST
+    host_tx_cnt++; host_last_flen = n < sizeof host_last_frame ? n : sizeof host_last_frame;
+    host_last_pwr = pwr;
+    memcpy(host_last_frame, f, host_last_flen);
+    { uint32_t ti = 0; for (; tag[ti] && ti < sizeof host_last_tag - 1u; ti++) host_last_tag[ti] = tag[ti]; host_last_tag[ti] = 0; }
+#endif
+    tx_banner(fr, pwr, tag);
+    tx_on(fr, pwr);
     uint32_t r50 = rf_read(0x50);
     rf_write(0x50, 0xBB20); rf_write(0x70, 0xC200); rf_write(0x71, 12389); rf_write(0x50, 0x3B20);
     delay_ms(20);
@@ -455,16 +515,205 @@ static uint32_t beacon_go(uint32_t manual)
     ub_hdlc_send(&h, f, n, (txd_ms[S.txd_i % 3u] * 3u) / 20u, 3);   /* 1200 bit/s: 6.67 ms a flag */
     rf_write(0x70, 0x0000); rf_write(0x50, r50);
     tx_off();
-    ub_beacon_sent(&BS, up_s, g_lati, g_loni, g_course);
-    ST.T.beacons++; ST.T.trip.beacons++; st_dirty = 1;
-    note(manual ? "Beacon sent (manual)" : "Beacon sent");
     return 1;
 }
-static uint32_t do_beacon(uint32_t manual)    /* v0.44: FM muted and the speaker back on the radio chip for CSMA + TX */
+static uint8_t active_path(void) { return S.prop_path ? ub_prop_path(S.path, bcn_seq) : S.path; }
+static const char *pick_comment(void)
+{
+    if (S.rot_n <= 1u) return P.comment;
+    for (uint32_t tries = 0; tries < 3u; tries++) {
+        uint32_t idx = (rot_idx + tries) % S.rot_n;
+        const char *c = idx == 0u ? P.comment : S.rot_c[idx - 1u];
+        if (c[0]) { rot_idx = (idx + 1u) % S.rot_n; return c; }
+    }
+    return P.comment;
+}
+static void build_comment(char out[64])
+{
+    uint32_t n = 0;
+    if (S.qsy_on) { n += ub_qsy_fmt(S.qsy_freq, S.qsy_tone_i, S.qsy_off_i, out); out[n++] = ' '; }
+    const char *c = pick_comment();
+    while (*c && n < 63u) out[n++] = *c++;
+    out[n] = 0;
+}
+static uint32_t beacon_go(uint32_t manual)
+{
+    uint8_t f[180]; char call[8], cbuf[64]; uint32_t n, fr = cur_freq();
+    UbPos p;
+    if (!ub_call_valid(S.call)) { note(L_SET_CALL); return 0; }
+    if (!g_fix) { note(L_NO_FIX); return 0; }
+    memcpy(call, S.call, 8);
+    memset(&p, 0, sizeof p);
+    for (n = 0; n < 7; n++) p.call[n] = call[n];
+    p.ssid = P.ssid; p.path = active_path(); p.sym_table = P.st; p.sym_code = P.sc; p.lat = g_lati; p.lon = g_loni;
+    { uint8_t amb = S.p_ambig[S.prof & 3u];
+    p.has_cse = S.tel_cse; p.course = g_course; p.speed_kn = (g_kn10 + 5u) / 10u;
+    p.ambig = amb;
+    p.has_alt = S.tel_alt && alt_ok && amb < 2u; p.alt_ft = alt_m < 0 ? -(int32_t)ub_ft((uint32_t)-alt_m) : (int32_t)ub_ft((uint32_t)alt_m);
+    build_comment(cbuf); p.comment = cbuf;
+    p.batt_dv = S.app_batt && batt ? (int)batt_dv() : -1;
+    p.fmt = E.pkt_fmt < UB_NFMT ? E.pkt_fmt : UB_FMT_PLAIN;
+    p.mice_msg = S.mice_msg <= 6u ? S.mice_msg : 0u; }
+    n = ub_ax25_frame(&p, f);
+    if (!tx_frame(f, n, fr, P.power, "TX", manual)) return 0;
+    bcn_seq++;
+    up_s_catchup();
+    ub_beacon_sent(&BS, up_s, g_lati, g_loni, g_course);
+    bcn_retry_t = 0; zone_bcn_pend = 0;
+    ST.T.beacons++; ST.T.trip.beacons++; st_dirty = 1;
+    /* Optional periodic APRS Telemetry (queued non-blockingly for T# + PARM/UNIT/EQNS) */
+    if (S.telem_iv && p.has_alt) { /* T# requires all five numeric channels; skip if height withheld/unavailable */
+        static const uint8_t tiv[4] = { 0, 5, 10, 20 };
+        if (bcn_seq % tiv[S.telem_iv & 3u] == 0u) {
+            int32_t am = (alt_m + 1000) / 10;
+            TQ.a1 = batt ? (batt_dv() * 25u) / 10u : 0u;
+            TQ.a2 = g_sats > 255u ? 255u : g_sats;
+            TQ.a3 = am < 0 ? 0u : am > 255 ? 255u : (uint32_t)am;
+            TQ.a4 = (kmh10 / 10u) > 255u ? 255u : (kmh10 / 10u);
+            TQ.a5 = g_hdop10 > 255u ? 255u : g_hdop10;
+            TQ.bits = (uint8_t)((g_fix ? 0x80u : 0u) | (S.eco ? 0x40u : 0u) | (S.auto_beacon ? 0x20u : 0u));
+            TQ.path = p.path; TQ.seq = ++telem_seq;
+            TQ.mask = (uint8_t)((telem_seq % 10u) == 1u ? 0x0Fu : 0x01u);
+            TQ.tries = 0; TQ.next_t = up_s + 1u;
+        }
+    }
+    note(manual ? L_TEXT("Beacon TX (man)", "Bake gesendet (PTT)") : L_TEXT("Beacon TX", "Bake gesendet"));
+    return 1;
+}
+static uint32_t do_beacon(uint32_t manual)
 {
     uint32_t fm = fm_run, ok;
     if (fm) fm_pause();
     ok = beacon_go(manual);
-    if (fm) { rf_sleep(); fm_resume(); }   /* v0.45: radio chip asleep first (it clears SPK), then FM set up again */
+    if (fm) { rf_sleep(); fm_resume(); }
+    if (ok) { if (man_pend == 1u) man_pend = 0; if (!bl_dark) redraw(1); }
+    else if (manual && csma_busy && man_pend != 1u) { man_pend = 1u; man_until = up_s + 5u; }
     return ok;
+}
+static uint32_t do_status(void)
+{
+    uint8_t f[160]; uint32_t fm = fm_run, n, ok;
+    if (!ub_call_valid(S.call)) { note(L_SET_CALL); return 0; }
+    if (fm) fm_pause();
+    n = ub_aprs_status_frame(S.call, P.ssid, S.path, S.status_txt[0] ? S.status_txt : "QRV UV-Beacon32", f);
+    ok = tx_frame(f, n, cur_freq(), P.power, "STAT>", 1);
+    if (fm) { rf_sleep(); fm_resume(); }
+    if (ok) { if (man_pend == 2u) man_pend = 0; note(L_STATUS_SENT); if (!bl_dark) redraw(1); }
+    else if (csma_busy && man_pend != 2u) { man_pend = 2u; man_until = up_s + 5u; }
+    return ok;
+}
+static uint32_t do_object(void)
+{
+    uint8_t f[180]; uint32_t fm = fm_run, n, ok;
+    if (!ub_call_valid(S.call)) { note(L_SET_CALL); return 0; }
+    if (!g_fix) { note(L_NO_FIX); return 0; }
+    if (fm) fm_pause();
+    n = ub_aprs_object_frame_a(S.call, P.ssid, S.path, S.obj_name[0] ? S.obj_name : "POTA", utc_now(), g_lati, g_loni, P.st, P.sc, P.comment, S.p_ambig[S.prof & 3u], f);
+    ok = tx_frame(f, n, cur_freq(), P.power, "OBJ", 1);
+    if (fm) { rf_sleep(); fm_resume(); }
+    if (ok) { if (man_pend == 3u) man_pend = 0; note(L_OBJ_SENT); if (!bl_dark) redraw(1); }
+    else if (csma_busy && man_pend != 3u) { man_pend = 3u; man_until = up_s + 5u; }
+    return ok;
+}
+static void man_tx_step(void)
+{
+    uint32_t ok = 0;
+    if (!man_pend || txing) return;
+    if (man_pend == 1u) ok = do_beacon(1);
+    else if (man_pend == 2u) ok = do_status();
+    else if (man_pend == 3u) ok = do_object();
+    if (ok) { man_pend = 0; }
+    else if (!csma_busy || up_s >= man_until) { man_pend = 0; if (csma_busy) note(L_CSMA_BUSY); }
+}
+static void telem_step(void)
+{
+    uint8_t f[180]; uint32_t b = 0, n, fm, ok;
+    if (!TQ.mask || txing || up_s < TQ.next_t) return;
+    if (!ub_call_valid(S.call) || !S.telem_iv || !S.tel_alt || S.p_ambig[S.prof & 3u] >= 2u) { TQ.mask = 0; return; }
+    while (b < 4u && !(TQ.mask & (1u << b))) b++;
+    if (b >= 4u) { TQ.mask = 0; return; }
+    if (b == 0u) n = ub_aprs_telem_frame(S.call, P.ssid, TQ.path, TQ.seq, TQ.a1, TQ.a2, TQ.a3, TQ.a4, TQ.a5, TQ.bits, f);
+    else n = ub_aprs_telem_meta(S.call, P.ssid, TQ.path, b - 1u, f);
+    fm = fm_run; if (fm) fm_pause();
+    ok = tx_frame(f, n, cur_freq(), P.power, "TLM", 0);
+    if (fm) { rf_sleep(); fm_resume(); }
+    if (ok) { TQ.mask &= (uint8_t)~(1u << b); TQ.tries = 0; TQ.next_t = up_s + 1u; if (!bl_dark) redraw(1); }
+    else if (++TQ.tries >= 8u) { TQ.mask = 0; }
+    else { TQ.next_t = up_s + 2u; }
+}
+static uint32_t do_sos(void)
+{
+    uint8_t f[180]; uint32_t fm = fm_run, n, ok, stale = 0; UbPos p;
+    if (!ub_call_valid(S.call)) { note(L_SET_CALL); return 0; }
+    if (!g_fix) {
+        if (!ST.last_set) { note(L_SOS_NOPOS); return 0; }
+        stale = 1;
+    }
+    memset(&p, 0, sizeof p);
+    for (n = 0; n < 7; n++) p.call[n] = S.call[n];
+    p.ssid = P.ssid; p.path = 0; p.sym_table = P.st; p.sym_code = P.sc;
+    p.lat = stale ? ST.last_lat : g_lati; p.lon = stale ? ST.last_lon : g_loni;
+    p.has_cse = !stale && S.tel_cse; p.course = g_course; p.speed_kn = (g_kn10 + 5u) / 10u;
+    p.has_alt = !stale && alt_ok; p.alt_ft = alt_m < 0 ? -(int32_t)ub_ft((uint32_t)-alt_m) : (int32_t)ub_ft((uint32_t)alt_m);
+    p.comment = stale ? "EMERGENCY SOS (OLD POS)" : "EMERGENCY SOS"; p.batt_dv = batt ? (int)batt_dv() : -1;
+    p.fmt = UB_FMT_MICE; p.mice_msg = 7u; /* Mic-E Emergency (0,0,0), ignores privacy zones */
+    if (fm) fm_pause();
+    n = ub_ax25_frame(&p, f);
+    ok = tx_frame(f, n, cur_freq(), 4u, "SOS!", 2u);
+    if (fm) { rf_sleep(); fm_resume(); }
+    if (ok) { note(L_SOS_SENT); if (!bl_dark) redraw(1); }
+    return ok;
+}
+
+/* ---------------- Custom Boot Image from external SPI Flash (0x1D7000, 220x300 RGB565) ---------------- */
+static void show_boot_screen(void)
+{
+    uint8_t hdr[16]; UbBootHdr bh; uint32_t ok = 0;
+    if (!S.boot_s) return;
+    fl_read(0, UB_BOOT_BASE, hdr, 16);
+    if (ub_boot_hdr(hdr, &bh)) {
+        /* Stream 220x300 RGB565 big-endian directly to ST7789 safe window in 256-byte chunks */
+        uint8_t *buf = (uint8_t *)0x20003000u;
+        uint32_t rem = UB_BOOT_PIX, off = 16u;
+        uint32_t w = xf_wake();
+        lcd_window(SX, SY, UB_BOOT_W, UB_BOOT_H);
+        while (rem) {
+            uint32_t k = rem > 256u ? 256u : rem;
+            xf_read(UB_BOOT_BASE + off, buf, k);
+            for (uint32_t i = 0; i < k; i++) wr_byte(buf[i]);
+            off += k; rem -= k;
+        }
+        R32(GPIOC + BSRR) = LCD_CS;
+        if (w) hw_release();
+        /* Boot footer strip in bottom 26 px safe zone if flags & 1 */
+        if (bh.flags & 1u) {
+            const char *ver = "UV-Beacon32 v" UB_VER;
+            int32_t vw = (int32_t)(sizeof("UV-Beacon32 v" UB_VER) - 1u) * 8;
+            rect(SX, SB - 26, SW, 26, C_BG);
+            rect(SX, SB - 26, SW, 1, C_ACCENT);
+            if (ub_call_valid(S.call)) {
+                stxt(&F_SML, SX + 4, SB - 20, S.call, C_ACCENT, C_BG);
+                stxt(&F_SML, SR - 4 - vw, SB - 20, ver, C_DIM, C_BG);
+            } else {
+                stxt(&F_SML, SX + (SW - vw) / 2, SB - 20, ver, C_ACCENT, C_BG);
+            }
+        }
+        ok = 1;
+    }
+    if (!ok) {
+        /* Crisp Avionics fallback splash */
+        lcd_clear();
+        rect(SX + 8, SY + 60, SW - 16, 1, C_ACCENT);
+        rect(SX + 8, SY + 185, SW - 16, 1, C_ACCENT);
+        stxt(&F_MED, SX + 34, SY + 86, "UV-BEACON32", C_ACCENT, C_BG);
+        stxt(&F_SML, SX + 36, SY + 118, "AVIONICS APRS v" UB_VER, C_TEXT, C_BG);
+        stxt(&F_SML, SX + 46, SY + 142, ub_call_valid(S.call) ? S.call : "DC7LR  [" UB_LANG_CODE "]", C_GREEN, C_BG);
+        stxt(&F_SML, SX + 20, SY + 200, "drivers: WaveX (GPL-3)", C_DIM, C_BG);
+    }
+    bl_on();
+    /* Wait up to S.boot_s seconds; any key skips immediately */
+    for (uint32_t ms = 0; ms < (uint32_t)S.boot_s * 1000u; ms += 10u) {
+        delay_ms(10);
+        if (scan() != K_NONE) break;
+    }
 }

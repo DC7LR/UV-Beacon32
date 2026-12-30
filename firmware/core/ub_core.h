@@ -45,7 +45,10 @@ typedef struct {
     int32_t lat, lon; int has_cse; uint32_t course, speed_kn; int has_alt; int32_t alt_ft;
     const char *comment; int batt_dv;              /* battery decivolts, <0 = not appended */
     uint32_t fmt;                                  /* v0.42: UB_FMT_PLAIN / COMP / MICE */
+    uint8_t mice_msg;                              /* v0.50: 0 En Route .. 6 Off Duty, 7 EMERGENCY */
+    uint8_t ambig;                                 /* v0.52: APRS position ambiguity 0 (exact) .. 4 digits */
 } UbPos;
+void ub_ambig_fmt(int32_t lat, int32_t lon, uint8_t ambig, char out[20]); /* "DDMM.mmN DDDMM.mmE" preview */
 uint32_t ub_aprs_info(const UbPos *p, uint8_t *out);           /* APRS information field */
 uint32_t ub_ax25_frame(const UbPos *p, uint8_t *f);            /* full UI frame incl. FCS (low byte first) */
 uint16_t ub_fcs(const uint8_t *p, uint32_t n);                 /* CRC-16/X.25 */
@@ -58,12 +61,14 @@ void ub_hdlc_send(UbHdlc *h, const uint8_t *f, uint32_t n, uint32_t head_flags, 
 /* ---------- Smart Beaconing + privacy zones ---------- */
 typedef struct { int32_t lat, lon; uint16_t radius_m; } UbZone;  /* radius 0 = off */
 typedef struct {
-    uint16_t radius_m, min_iv_s; uint32_t standstill_s; uint8_t corner_deg, corner_kmh;   /* standstill_s: up to 86400 (24 h) */
+    uint16_t radius_m, min_iv_s; uint32_t standstill_s; uint8_t corner_deg, corner_kmh, corner_min_s;   /* standstill_s: up to 86400 (24 h); corner_min_s 0 -> UB_CORNER_MIN_S */
 } UbBeaconCfg;
 typedef struct { uint32_t last_t; int32_t lat, lon; uint32_t course; uint8_t have; } UbBeaconState;
 #define UB_CORNER_MIN_S 8u   /* v0.46: a corner may beacon 8 s after the last beacon (distance/standstill still wait min_iv_s); corner_deg 0 = Off */
 enum { UB_B_NONE, UB_B_FIRST, UB_B_DIST, UB_B_CORNER, UB_B_STAND, UB_B_QUIET, UB_B_WAIT };
 int ub_in_zone(const UbZone *z, int32_t lat, int32_t lon);
+#define UB_ZONE_HYST_M 30u
+int ub_in_zone_hyst(const UbZone *zones, uint32_t nz, int32_t lat, int32_t lon, int was_in);
 int ub_beacon_decide(const UbBeaconCfg *c, const UbBeaconState *s, uint32_t now, int32_t lat, int32_t lon,
                      uint32_t speed_kmh, uint32_t course, const UbZone *zones, uint32_t nzones);
 void ub_beacon_sent(UbBeaconState *s, uint32_t now, int32_t lat, int32_t lon, uint32_t course);
@@ -92,7 +97,13 @@ uint32_t ub_trip_avg_kmh10(const UbTrip *t);
 #define UB_HIST_SECT   12u
 #define UB_HIST_REC    64u
 #define UB_GPX_BASE    0x180000u   /* 128 sectors = 512 KB: GPX ring, 16-byte sector head + 255 x 16-byte points */
-#define UB_GPX_SECT    120u   /* v0.42: 120 (top 8 sectors: extras + GPX route) */
+#define UB_GPX_SECT    87u    /* v0.50: 87 sectors (348 KB = 22185 pts); 0x1D7000.. holds 132 KB boot image + extras + route */
+#define UB_BOOT_BASE   0x1D7000u /* 33 sectors = 132 KB: 16-byte header + 220x300 RGB565 boot image */
+#define UB_BOOT_SECT   33u
+#define UB_BOOT_SIZE   0x21000u
+#define UB_BOOT_W      220u
+#define UB_BOOT_H      300u
+#define UB_BOOT_PIX    (UB_BOOT_W * UB_BOOT_H * 2u)
 #define UB_GPX_PER     255u
 typedef struct {
     void (*read)(void *ctx, uint32_t a, uint8_t *d, uint32_t n);
@@ -178,12 +189,27 @@ typedef struct {
     char zname[2][UB_ZNAME]; uint8_t compass_up, cfg_ver;
     /* added in config version 3 (UV-Beacon32 0.3): zones 3 + 4 with renameable names, master auto-beacon switch */
     UbCfgZone z34[2]; char zname34[2][UB_ZNAME]; uint8_t auto_beacon, pad3;
+    /* added in config version 4 (UV-Beacon32 0.50): Avionics UI, geoid, LED off, boot img, QSY, APRS-TX, side keys */
+    uint8_t led_off; int8_t geoid_off; uint8_t geoid_mode, boot_s, dim_s_i, bcn_mode, fixed_iv_i, prop_path;
+    uint8_t timeslot, mice_msg, telem_iv, zone_bcn, side1_act, side2_act, qsy_on, qsy_tone_i;
+    uint8_t qsy_off_i, rot_n, eco_key_rst, pad4;
+    uint32_t qsy_freq;
+    char status_txt[28]; char obj_name[10]; char rot_c[2][28]; uint8_t pad5[2];
+    /* added in config version 5 (UV-Beacon32 0.52.0): per-profile SmartBeacon + ambiguity, IARU region + freq */
+    uint8_t p_min_iv_i[4], p_stand_i[4], p_cdeg[4], p_ckmh[4], p_cmin_s[4], p_ambig[4];
+    uint8_t region, freq_r, pad6[2];
 } UbSettings;
-#define UB_CFG_VER 3u
+#define UB_CFG_VER 5u
 #define UB_NZONES 4u
-#define UB_CFG_V2_SIZE ((uint32_t)__builtin_offsetof(UbSettings, z34))     /* 288: the v2 record is this prefix */
-#define UB_CFG_V1_SIZE ((uint32_t)__builtin_offsetof(UbSettings, zname))   /* 260: the v1 record is this prefix */
-_Static_assert(sizeof(UbSettings) == 340, "settings layout");
+#define UB_CFG_V4_SIZE ((uint32_t)__builtin_offsetof(UbSettings, p_min_iv_i)) /* 460: the v4 record is this prefix */
+#define UB_CFG_V3_SIZE ((uint32_t)__builtin_offsetof(UbSettings, led_off))    /* 340: the v3 record is this prefix */
+#define UB_CFG_V2_SIZE ((uint32_t)__builtin_offsetof(UbSettings, z34))        /* 288: the v2 record is this prefix */
+#define UB_CFG_V1_SIZE ((uint32_t)__builtin_offsetof(UbSettings, zname))      /* 260: the v1 record is this prefix */
+_Static_assert(sizeof(UbSettings) == 488, "settings layout");
+_Static_assert(__builtin_offsetof(UbSettings, p_min_iv_i) == 460, "v4 prefix");
+_Static_assert(sizeof(UbSettings) + UB_J_HEAD + 2u <= UB_SET_REC, "fits 512B journal");
+void ub_sb_profile_defaults(UbSettings *s, uint32_t pi);       /* v0.52: recommended SmartBeacon defaults for one profile */
+_Static_assert(__builtin_offsetof(UbSettings, led_off) == 340, "v3 prefix");
 _Static_assert(__builtin_offsetof(UbSettings, z34) == 288, "v2 prefix");
 _Static_assert(__builtin_offsetof(UbSettings, zname) == 260, "v1 prefix");
 void ub_cfg_defaults(UbSettings *s);
@@ -235,6 +261,7 @@ enum { UB_BS_CALL = 1, UB_BS_SSID, UB_BS_FREQ, UB_BS_CFREQ, UB_BS_AUTOB, UB_BS_S
        UB_BS_PNAME, UB_BS_BATT, UB_BS_TELCSE, UB_BS_TELALT, UB_BS_RADIUS, UB_BS_MINIV, UB_BS_STAND, UB_BS_CDEG, UB_BS_CKMH,
        UB_BS_CSMA, UB_BS_TXD, UB_BS_COMPASS, UB_BS_DISP, UB_BS_BRIGHT, UB_BS_TZ, UB_BS_H12, UB_BS_LOWB, UB_BS_ECO, UB_BS_GPX,
        UB_BS_KEYLOCK, UB_BS_N };
+uint8_t *ub_cfg_simple_byte(UbSettings *s,uint32_t id); /* NULL or the byte addressed by a simple unsigned setting */
 int ub_ble_set(UbSettings *s, uint32_t id, const uint8_t *v, uint32_t n); /* one validated settings field over BLE; 1 = applied */
 
 /* ---------------- v0.41: time + position reference (live GPS first, BLE sync from the web page as fallback) ---------------- */
@@ -281,4 +308,50 @@ void ub_prof_add(UbProf *p, int32_t alt_m);
 int16_t ub_prof_get(const UbProf *p, uint32_t i);                /* i = 0 oldest .. n-1 newest */
 void ub_prof_range(const UbProf *p, int32_t *lo, int32_t *hi);  /* min/max, widened to at least 20 m */
 uint32_t ub_prof_px(int32_t a, int32_t lo, int32_t hi, uint32_t h);   /* bar height 1..h */
+/* ---------------- v0.50: geoid, 8-char grid, QSY, Status/Object/Telemetry, Mic-E, PropPath, Timeslot, Speedo, BootImg ---------------- */
+void ub_to_grid8(int32_t lat, int32_t lon, char out[9]);
+int32_t ub_geoid_m(int32_t lat, int32_t lon);                                /* EGM96 coarse bilinear undulation in metres */
+int32_t ub_alt_geoid(int32_t raw_m, int32_t lat, int32_t lon, uint32_t mode, int32_t manual_off, int has_nmea_geoid);
+#define UB_NCTCSS 39u
+extern const uint16_t ub_ctcss_t10[UB_NCTCSS];                               /* 0 = none, 670..2503 = 67.0..250.3 Hz */
+#define UB_NQSYOFF 7u
+extern const int16_t ub_qsy_off[UB_NQSYOFF];                                 /* 0, -60, +60, -760, +760, -500, +500 (10 kHz steps) */
+uint32_t ub_qsy_fmt(uint32_t freq_10hz, uint32_t tone_i, uint32_t off_i, char *out);
+uint32_t ub_comment_max(uint8_t fmt, int has_cse, int has_alt, uint32_t qsy_len);
+uint32_t ub_ax25_raw(const char *dest, const char *call, uint8_t ssid, uint8_t path, const uint8_t *info, uint32_t ilen, uint8_t *f);
+uint32_t ub_aprs_status_frame(const char *call, uint8_t ssid, uint8_t path, const char *status, uint8_t *f);
+uint32_t ub_aprs_object_frame(const char *call, uint8_t ssid, uint8_t path, const char *name, uint32_t utc, int32_t lat, int32_t lon, char st, char sc, const char *comment, uint8_t *f);
+uint32_t ub_aprs_object_frame_a(const char *call, uint8_t ssid, uint8_t path, const char *name, uint32_t utc, int32_t lat, int32_t lon, char st, char sc, const char *comment, uint8_t ambig, uint8_t *f);
+uint32_t ub_aprs_telem_frame(const char *call, uint8_t ssid, uint8_t path, uint32_t seq, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint8_t bits, uint8_t *f);
+uint32_t ub_aprs_telem_meta(const char *call, uint8_t ssid, uint8_t path, uint32_t kind, uint8_t *f);
+uint8_t ub_prop_path(uint8_t base_path, uint32_t seq);
+int ub_timeslot_ok(uint32_t utc, uint8_t slot);
+#define UB_NFIXED 8u
+extern const uint16_t ub_fixed_s[UB_NFIXED];                                 /* 30, 60, 120, 180, 300, 600, 900, 1800 s */
+typedef struct { uint8_t range, down_s; uint16_t smooth10; } UbSpeedoScale;
+uint32_t ub_speedo_max(uint8_t range, int imperial);                         /* 60/140/260 km/h or 40/90/160 mph */
+void ub_speedo_tick(UbSpeedoScale *sc, uint32_t spd10, int imperial);        /* 1 Hz step: hysteresis + 30 s downscale hold + smoothing */
+typedef struct { uint16_t w, h, flags, crc; } UbBootHdr;
+int ub_boot_hdr(const uint8_t h[16], UbBootHdr *b);
+void ub_boot_mkhdr(uint16_t w, uint16_t h, uint16_t flags, uint16_t crc, uint8_t out[16]);
+int ub_boot_write_ok(uint32_t off, uint32_t n);
+/* ---------------- v0.52.0: per-profile SmartBeacon tables, IARU regions & band limits ---------------- */
+#define UB_NMINIV 4u
+extern const uint16_t ub_min_iv_s[UB_NMINIV];                                /* 30, 60, 120, 180 s */
+#define UB_NCKMH 11u
+extern const uint8_t ub_ckmh[UB_NCKMH];                                      /* 3, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 km/h */
+#define UB_NCMINS 5u
+extern const uint8_t ub_cmin_s[UB_NCMINS];                                   /* 8, 10, 15, 20, 30 s */
+#define UB_NREG 3u
+#define UB_BAND_GUARD 1000u                                                  /* 10 kHz guard margin inside band edges (10-Hz units) */
+int ub_tx_band_ok(uint32_t f_10hz, uint32_t region);                         /* 1 = allowed TX freq in IARU region 0..2 */
+int ub_qsy_band_ok(uint32_t f_10hz);                                         /* 1 = 144-148 or 420-450 MHz (region-independent) */
+uint32_t ub_reg_nfreq(uint32_t region);                                      /* number of entries in region (incl. Custom) */
+uint32_t ub_reg_freq(uint32_t region, uint32_t idx, uint32_t custom_f);      /* frequency in 10-Hz units */
+int ub_reg_is_custom(uint32_t region, uint32_t idx);                         /* 1 = Custom entry */
+uint32_t ub_reg_find_freq(uint32_t region, uint32_t f_10hz, int is_custom);  /* matching index in region, or 0 */
+enum { UB_BS_LED = 37, UB_BS_GEOID_MODE, UB_BS_GEOID_OFF, UB_BS_BOOT_S, UB_BS_DIM_S, UB_BS_BCN_MODE, UB_BS_FIXED_IV,
+       UB_BS_PROP_PATH, UB_BS_TIMESLOT, UB_BS_MICE_MSG, UB_BS_TELEM_IV, UB_BS_ZONE_BCN, UB_BS_SIDE1, UB_BS_SIDE2,
+       UB_BS_QSY_ON, UB_BS_QSY_FREQ, UB_BS_QSY_TONE, UB_BS_QSY_OFF, UB_BS_STATUS_TXT, UB_BS_OBJ_NAME, UB_BS_ROT1, UB_BS_ROT2, UB_BS_ROT_N,
+       UB_BS_CMINS, UB_BS_AMBIG, UB_BS_REGION, UB_BS_FREQR, UB_BS_SB_DEF };
 #endif

@@ -2,13 +2,26 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>UV-Beacon32 - APRS tracker firmware for the Baofeng UV-32</title>
 <style>
-:root{--bg:#0b0f14;--card:#151b23;--tx:#f2f5f7;--dim:#a9b4be;--ac:#2dd4bf;--warn:#facc15;--bad:#ef4444;--ok:#22c55e}
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
-h1{font-size:2rem;margin:.2em 0}h2{margin-top:0}a{color:var(--ac)}
-.card{background:var(--card);border-radius:14px;padding:20px;margin:18px 0}.dim{color:var(--dim)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.feat{background:#0f141b;border-radius:10px;padding:12px}
-button{background:var(--ac);color:#04221d;border:0;border-radius:10px;padding:12px 18px;font-weight:700;font-size:1rem;cursor:pointer}
-button:disabled{opacity:.45;cursor:default}.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin:6px 0}.thumb{background:#0d131c;border:2px solid #263040;border-radius:8px;padding:4px;text-align:center;font-size:.8em;cursor:pointer}.thumb.on{border-color:#3a7}.thumb svg{display:block;margin:0 auto;width:104px;height:104px}details.grp{border:1px solid #263040;border-radius:8px;margin:6px 0;padding:4px 10px}details.grp>summary{font-weight:bold;cursor:pointer;padding:4px 0}details.sub{margin:4px 0 4px 12px;border-left:2px solid #263040;padding-left:8px}details.sub>summary{cursor:pointer}.cfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;margin:6px 0}.cfgrid label.wide{grid-column:1/-1}.cfgrid label.wide input{flex:1}.shot{display:grid;grid-template-columns:240px 1fr;gap:14px;align-items:start;margin:10px 0}.shot img{width:240px;height:320px;border-radius:14px;border:3px solid #263040;image-rendering:pixelated}.cfgrid label{display:flex;justify-content:space-between;gap:6px;align-items:center}progress{width:100%;height:16px}
+:root{--bg:#070c12;--card:#0e1621;--card2:#121e2d;--bd:#1f3248;--tx:#eef4f8;--dim:#8fa4b8;--ac:#22d3ee;--warn:#f59e0b;--bad:#ef4444;--ok:#22c55e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(circle at top right,#0f1e30 0%,var(--bg) 55%);color:var(--tx)}
+h1{font-size:1.75rem;margin:0;letter-spacing:.03em}h2{margin-top:0;font-size:1.15rem;letter-spacing:.02em;color:#e2f1ff}a{color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:18px;margin:14px 0;box-shadow:0 4px 18px rgba(0,0,0,.28)}.dim{color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.feat{background:var(--card2);border:1px solid #1a2b3f;border-radius:8px;padding:12px}
+button{background:var(--ac);color:#031822;border:0;border-radius:8px;padding:9px 15px;font-weight:700;font-size:.94rem;cursor:pointer;transition:filter .15s}
+button:hover:not(:disabled){filter:brightness(1.1)}button:disabled{opacity:.42;cursor:default}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--bd)}
+.verpill{display:inline-block;background:#0b2636;border:1px solid var(--ac);color:var(--ac);font:600 .8rem/1 ui-monospace,monospace;padding:3px 8px;border-radius:5px;vertical-align:middle;margin-left:8px}
+.langsw{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:var(--card)}
+.langsw button{background:transparent;color:var(--dim);border-radius:0;padding:6px 12px;font-size:.85rem}
+.langsw button.on{background:var(--ac);color:#031822}
+.blebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;margin:10px 0 14px;background:linear-gradient(90deg,#0c1c2c,#0e1621);border:1px solid var(--bd);border-left:3px solid var(--ac);border-radius:8px}
+.blebar .bletag{font:700 .85rem/1 ui-monospace,monospace;color:var(--ac);text-transform:uppercase;letter-spacing:.05em}
+.blebar .blehint{font-size:.84rem;color:var(--dim);margin-left:auto}
+.stephead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.stepnum{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;background:#0b2636;border:1px solid var(--ac);color:var(--ac);font:700 .9rem/1 ui-monospace,monospace;flex:none}
+.flashgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.flashbox{background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:14px}
+.safenote{font-size:.84rem;color:var(--warn);margin:4px 0 8px}.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin:6px 0}.thumb{background:#0d131c;border:2px solid #263040;border-radius:8px;padding:4px;text-align:center;font-size:.8em;cursor:pointer}.thumb.on{border-color:#3a7}.thumb svg{display:block;margin:0 auto;width:104px;height:104px}details.grp{border:1px solid #263040;border-radius:8px;margin:6px 0;padding:4px 10px}details.grp>summary{font-weight:bold;cursor:pointer;padding:4px 0}details.sub{margin:4px 0 4px 12px;border-left:2px solid #263040;padding-left:8px}details.sub>summary{cursor:pointer}.cfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;margin:6px 0}.cfgrid label.wide{grid-column:1/-1}.cfgrid label.wide input{flex:1}.shot{display:grid;grid-template-columns:240px 1fr;gap:14px;align-items:start;margin:10px 0}.shot img{width:240px;height:320px;border-radius:14px;border:3px solid #263040;image-rendering:pixelated}.cfgrid label{display:flex;justify-content:space-between;gap:6px;align-items:center;min-width:0}.cfgrid select{max-width:100%;min-width:0}.cfgrid label select{flex:0 1 auto}progress{width:100%;height:16px}
 #log{background:#000;color:#9fe;font:12px/1.4 ui-monospace,monospace;height:170px;overflow:auto;padding:8px;border-radius:8px;white-space:pre-wrap}
 .warn{border-left:4px solid var(--warn);padding-left:12px}.bad{color:var(--bad)}.ok{color:var(--ok)}
 table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #263040;padding:4px 6px;vertical-align:top}kbd{background:#263040;border-radius:4px;padding:0 5px}
@@ -30,102 +43,267 @@ details.sub>.cfgrid label.wide input.cmt{flex:1;min-width:200px}
 .newbox{border:2px solid var(--ac);background:linear-gradient(180deg,#123030,#151b23 60%)}
 .blebar h2{font-size:1.1rem}details#logcard summary{cursor:pointer}
 .man h3{margin:18px 0 6px}.man ul{margin:4px 0 10px;padding-left:20px}.man li{margin:3px 0}
-</style></head><body><main>
-<h1>📡 UV-Beacon32</h1>
-<p class="dim">A dedicated APRS-only tracker firmware for the <b>Baofeng UV-32</b> &mdash; web flasher &amp; GPX companion. Version <b>__VER__</b>.</p>
-<p>Built on the hardware drivers and update protocol of <a href="https://wavexradio.com" target="_blank" rel="noopener"><b>WaveX</b></a> (GPL-3.0). All screen, key, radio-chip, GPS, battery and memory-chip code comes from WaveX; without WaveX's reverse-engineering this firmware would not exist. Thank you!</p>
+/* Design for UV-Beacon32 web flasher index.html
+   Cockpit Amber + Setup UX. CSS only.
+   Scripts and IDs unchanged (verified byte-identical). */
+:root{--bg:#06090f;--card:#0d141f;--card2:#111c2a;--bd:#24384f;--tx:#f2f6fa;--dim:#9db2c6;--ac:#ffb020;--ac2:#22d3ee;--warn:#f97316;--bad:#ef4444;--ok:#22c55e}
+body{background:radial-gradient(900px 420px at 85% -80px,rgba(255,176,32,.16),transparent 60%),radial-gradient(800px 500px at -10% 0,rgba(34,211,238,.12),transparent 55%),linear-gradient(180deg,#08101a,var(--bg) 420px)}
+main{max-width:1280px;padding:26px 22px 48px}
+.topbar{position:relative;padding:26px 26px 22px;border:1px solid var(--bd);border-radius:18px;background:linear-gradient(135deg,rgba(255,176,32,.10),rgba(13,20,31,.92) 45%,rgba(34,211,238,.08));box-shadow:0 18px 50px rgba(0,0,0,.45);overflow:hidden}
+.topbar:before{content:"";position:absolute;inset:10px;border:1px solid rgba(255,176,32,.22);border-radius:12px;pointer-events:none}
+h1{font-size:2.35rem;letter-spacing:.01em;text-shadow:0 0 24px rgba(255,176,32,.25)}
+.verpill{background:#2a1c05;border-color:var(--ac);color:#ffd27a;border-radius:999px;padding:5px 11px}
+.langsw{border-radius:999px;background:#0a121e}.langsw button.on{background:var(--ac);color:#241600}
+.tabs{top:10px;gap:8px;padding:8px;border:1px solid var(--bd);border-radius:999px;background:rgba(8,14,22,.88);backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.tabbtn{border-radius:999px;background:transparent;color:var(--dim);padding:10px 20px}
+.tabbtn:hover{color:var(--tx);background:#16263a}.tabbtn.on{background:linear-gradient(180deg,#ffc44d,var(--ac));color:#241600;box-shadow:0 4px 16px rgba(255,176,32,.35)}
+.blebar{border-radius:14px;border-left:4px solid var(--ac2);background:linear-gradient(90deg,rgba(34,211,238,.10),#0d1622)}
+.blebar .bletag{color:var(--ac2)}
+.card{border-radius:16px;padding:22px;box-shadow:0 12px 34px rgba(0,0,0,.32)}
+.newbox{border:1px solid rgba(255,176,32,.55);background:linear-gradient(180deg,rgba(255,176,32,.09),#101927 55%)}
+.feat{border-radius:14px;padding:16px;background:linear-gradient(180deg,#132033,#0f1928);transition:transform .15s,border-color .15s}
+.feat:hover{transform:translateY(-2px);border-color:rgba(255,176,32,.45)}
+.feat b{color:#ffd27a}
+button{border-radius:11px;padding:11px 18px;background:linear-gradient(180deg,#ffc44d,var(--ac));color:#241600;box-shadow:0 5px 18px rgba(255,176,32,.25)}
+button:hover:not(:disabled){filter:brightness(1.06)}
+.stepnum{width:32px;height:32px;border-radius:50%;background:#2a1c05;border-color:var(--ac);color:#ffd27a}
+.flashbox{border-radius:14px}
+progress{height:18px;accent-color:var(--ac)}
+a{color:var(--ac2)}
+.shot img{border-color:#2c425c;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+@media(max-width:640px){main{padding:14px 12px 36px}h1{font-size:1.8rem}.topbar{padding:20px}.tabs{border-radius:18px}.tabbtn{flex:1;padding:10px 8px}}
+
+/* Setup UX: groups as cards, clear inputs, sticky actions */
+details.grp{border:1px solid var(--bd);border-radius:14px;margin:10px 0;padding:0;background:linear-gradient(180deg,#121f30,#0e1725);overflow:hidden}
+details.grp>summary{list-style:none;cursor:pointer;padding:16px 18px;font-size:1.02rem;font-weight:800;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp>summary:before{content:"▸";color:var(--ac);font-size:1.1rem;transition:transform .15s}
+details.grp[open]>summary:before{transform:rotate(90deg)}
+details.grp[open]>summary{border-bottom:1px solid var(--bd);background:rgba(255,176,32,.06)}
+details.grp>.cfgrid,details.grp>p{margin:14px 18px}
+details.sub{border:1px solid #22364d;border-radius:11px;margin:10px 18px;padding:0;background:#0c1521}
+details.sub>summary{list-style:none;cursor:pointer;padding:12px 14px;font-weight:700;color:#ffd27a}
+details.sub>summary::-webkit-details-marker{display:none}
+details.sub>summary:before{content:"▸ ";color:var(--ac2)}
+details.sub[open]>summary:before{content:"▾ "}
+.cfgrid{gap:10px 16px}
+.cfgrid label{background:#0a121e;border:1px solid #1d2f45;border-radius:10px;padding:9px 11px;min-height:46px}
+.cfgrid label:hover{border-color:rgba(255,176,32,.4)}
+input,select{background:#060c14;color:var(--tx);border:1px solid #2a415c;border-radius:8px;padding:8px 10px;font:inherit}
+input:focus,select:focus{outline:2px solid rgba(255,176,32,.55);outline-offset:1px;border-color:var(--ac)}
+input[type=checkbox]{width:19px;height:19px;accent-color:var(--ac)}
+#tab-setup .cfgbar{position:sticky;bottom:12px;z-index:4;display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:12px;border:1px solid var(--bd);border-radius:14px;background:rgba(8,14,22,.92);backdrop-filter:blur(10px);box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.man h3{color:#ffd27a;border-bottom:1px solid #22364d;padding-bottom:5px}
+.man li{margin:5px 0;color:#dbe6f0}
+.warn{background:rgba(255,176,32,.07);border-radius:0 10px 10px 0;padding:10px 12px 10px 14px}
+
+.faq-en,.faq-de,.leg-en,.leg-de{display:none}
+html[lang="en"] .faq-en,html[lang="de"] .faq-de,html[lang="en"] .leg-en,html[lang="de"] .leg-de{display:block}
+html[lang="en"] span.leg-en,html[lang="de"] span.leg-de{display:inline}
+html[lang="en"] .grid3.leg-en,html[lang="de"] .grid3.leg-de,html[lang="en"] .grid4.leg-en,html[lang="de"] .grid4.leg-de{display:grid}
+.warnbox{border:1px solid var(--warn);background:rgba(249,115,22,.08);border-radius:12px;padding:14px 16px;margin:10px 0 14px}
+.warnbox h3{margin:0 0 8px 0;color:#ffd27a;font-size:1rem}
+.warnbox ul{margin:0 0 12px 18px;padding:0}
+.warnbox li{margin:4px 0}
+.agreelist label{display:flex;align-items:flex-start;gap:8px;margin:7px 0;cursor:pointer}
+.agreelist input{margin-top:4px;flex:none}
+.liabnote{font-size:.9rem;color:var(--dim);margin:10px 0 0;padding-top:10px;border-top:1px solid var(--bd)}
+.faq dt{font-weight:700;color:#ffd27a;margin-top:12px}.faq dd{margin:4px 0 8px 0;color:var(--tx)}
+</style></head><body><div style="padding:12px;background:#a45b0b;color:white;font-weight:bold">v0.52.3 – Experimental firmware: selected functions tested on a radio; not all features hardware-tested. / Experimentelle Firmware: ausgewählte Funktionen am Gerät geprüft; nicht alle Funktionen praktisch getestet.</div><main>
+<div class="topbar">
+<div><h1>📡 UV-Beacon32 <span class="verpill">v__VER__</span></h1>
+<p class="dim" style="margin:4px 0 0" data-i18n="sub">Avionics APRS tracker firmware for the <b>Baofeng UV-32</b> &mdash; web flasher &amp; GPX companion.</p></div>
+<div class="langsw" role="group" aria-label="Web UI language"><button type="button" id="uiLangEn" class="on">EN</button><button type="button" id="uiLangDe">DE</button></div>
+</div>
+<p class="dim" style="margin:8px 0 6px;font-size:.88rem" data-i18n="credit">Built on the hardware drivers and update protocol of <a href="https://wavexradio.com" target="_blank" rel="noopener"><b>WaveX</b></a> (GPL-3.0). Thank you, WaveX!</p>
 <nav class="tabs" id="tabs">
-<button class="tabbtn on" data-tab="overview">Overview</button><button class="tabbtn" data-tab="flash">Flash</button><button class="tabbtn" data-tab="setup">Setup</button><button class="tabbtn" data-tab="data">Data &amp; GPX</button><button class="tabbtn" data-tab="manual">Manual</button>
+<button class="tabbtn on" data-tab="overview" data-i18n="tab_overview">Overview</button><button class="tabbtn" data-tab="flash" data-i18n="tab_flash">Flash</button><button class="tabbtn" data-tab="setup" data-i18n="tab_setup">Setup</button><button class="tabbtn" data-tab="data" data-i18n="tab_data">Data &amp; GPX</button><button class="tabbtn" data-tab="manual" data-i18n="tab_manual">Manual</button>
 </nav>
-<div class="card blebar" id="blecard"><h2>Bluetooth (BLE) connection</h2>
-<p class="warn">Chrome or Edge with Web Bluetooth. On the radio: Menu &rarr; TOOLS &amp; DATA &rarr; <b>Bluetooth BLE = On</b> (GPS pauses while it is on; the status bar icon turns blue when linked).</p>
-<p><button id="btnBle">Connect Bluetooth</button> <button id="btnBleOff" disabled>Disconnect</button> <span id="bst">not connected</span></p>
-<p class="dim">The connection stays open while you switch tabs: steps 3, 4, 5, 7 and 8 use it.</p></div>
+<div class="blebar" id="blecard">
+<span class="bletag">BLE</span>
+<button id="btnBle" data-i18n="ble_conn">Connect Bluetooth</button>
+<button id="btnBleOff" disabled data-i18n="ble_disc">Disconnect</button>
+<span id="bst" style="font-family:ui-monospace,monospace;font-size:.9rem">not connected</span>
+<span class="blehint" data-i18n="ble_hint">Radio: Menu &rarr; TOOLS &amp; DATA &rarr; <b>Bluetooth BLE = On</b>, then press <b>OK</b> on radio to allow.</span>
+</div>
 <section class="tab on" id="tab-overview">
-<div class="card newbox"><h2>✨ New in 0.48.0</h2><p class="dim">Everything new since the last public release v0.45. Version numbers now have three parts (0.48.0).</p><div class="grid3">
-<div class="feat"><b>🧭 Corner beacons</b><p>Normal beacons still keep the min interval (30/60 s), but a turn may send a beacon already <b>8 s</b> after the last one, so curves are drawn cleanly on the map. Corner angle <b>Off</b> / 20 / 30 / 45 / 60&deg; (radio menu and here in Setup): Off = no corner beacons at all.</p></div>
-<div class="feat"><b>📶 Calibrated TX power</b><p>The five steps now give about their labels. Measured on the RD106P with v0.47: 0.1W 0.13 W, 0.4W 0.32 W, 1.6W 1.72 W, 6.4W 6.09 W, Max 10.3 W. All four lower steps use the Low row gain byte 0xD7 with a share of the factory Low bias (0.1W 9/16, 0.4W 5/8 in 0.47, <b>13/20 in 0.48.0</b> to get closer to 0.4 W, 1.6W 4/5); 6.4W = halfway Low/Mid bias, Max = factory High.</p></div>
-<div class="feat"><b>🚗 Back to Car: clear the Car spot</b><p>Goal Car: press <kbd>&darr;</kbd> (Down) twice to delete the saved parking spot. The first press asks (&ldquo;DOWN again: clear Car&rdquo;), any other key cancels; then &ldquo;Car spot cleared&rdquo;. While a spot is saved, the key line shows <b>P2:park 0:goal DOWNx2:Clr</b>.</p></div>
+<div class="card newbox"><h2 data-i18n="new_title">✨ New in 0.52.3</h2><p class="dim" data-i18n="new_sub">Release-readiness update on the tested v0.52.2 OPT3-SAFE base: all 12 APRS symbols replaced with original CC0-1.0 graphics, privacy contact added, WaveX modification notices and verified BKG dataset links updated. No fixed-point GPS or new radio features.</p><div class="grid3 leg-en">
+<div class="feat"><b>✈️ Avionics UI &amp; 3 Themes</b><p>Sharp corner-bracket frames, static compass ring with fast needle, 8-char Maidenhead locator, HDOP-colored SAT status, battery V + % with low-batt alert, TX banner (only while display is on), plus <b>Cockpit Dark / Daylight / Night-Red</b> (25% PWM) via <kbd>*</kbd> and time-based auto-dimming (15% PWM).</p></div>
+<div class="feat"><b>🏎️ Auto-Scaling Speedo &amp; Back to Car</b><p>Clean semicircular speed dial without red zone, smooth <b>0&ndash;60 / 0&ndash;140 / 0&ndash;260 km/h</b> auto-scaling (unlimited digital readout, 30 s hold before downscaling, pointer smoothing) and Back-to-Car bearing dial.</p></div>
+<div class="feat"><b>🖼️ Custom Boot Image &amp; DE/EN Builds</b><p>True full-color <b>220&times;300 RGB565</b> startup image in 132 KB SPI flash (drag &amp; drop auto-crop uploader via USB &amp; BLE, 1&ndash;5 s duration, any key skips), plus separate <b>German</b> (with umlauts) &amp; <b>English</b> builds selectable before flashing.</p></div>
+<div class="feat"><b>📡 Full APRS-TX Suite &amp; WB4APR QSY</b><p>Separate APRS Status (<code>&gt;</code>), Objects/Items (<code>;</code>), Telemetry (<code>T#</code> + PARM/UNIT), Mic-E Emergency SOS (ignores privacy zones), configurable <b>WB4APR QSY</b> frequency (e.g. 145.450MHz + tone/offset), rotating comments, proportional pathing, GPS timeslots, selectable Mic-E status, and fixed-interval mode.</p></div>
+<div class="feat"><b>🚴 4 Quick Profiles &amp; Side Keys</b><p>One-click profiles for <b>Car / Bike / On Foot / POTA</b>, configurable side buttons <b>S1 / S2</b> next to PTT, and tabular menu with <code>[1] STAT&gt;</code>, <code>[2] OBJ</code>, <code>[3] SOS</code> quick actions.</p></div>
+<div class="feat"><b>🛠️ Geoid Height, Eco-Sleep &amp; Migration</b><p>Automatic EGM96/NMEA or manual geoid height correction (<b>ALT GEO</b>), Eco-Sleep wakeup (20 s from fix, 40 m move, optional keypress reset), privacy-zone boundary beacon, toggleable status/TX LED (<b>LED Off</b>), cancelable FM radio seek, and automatic v5 settings migration.</p></div>
+</div>
+<div class="grid3 leg-de">
+<div class="feat"><b>✈️ Avionics-Oberfl&auml;che &amp; 3 Farbschemen</b><p>Klare Eckrahmen, ruhiger Kompassring mit schneller Nadel, 8-stelliger Maidenhead-Locator, HDOP-farbiger SAT-Status, Akku in V + % mit Warnung, Sendebanner (nur bei eingeschaltetem Display) sowie <b>Dunkel / Tag / Nacht-Rot</b> (25 % PWM) per <kbd>*</kbd> und zeitgesteuertes Abdunkeln (15 % PWM).</p></div>
+<div class="feat"><b>🏎️ Automatischer Tacho &amp; Zur&uuml;ck zum Auto</b><p>Aufger&auml;umter Halbkreis-Tacho ohne roten Bereich, gleitende <b>0&ndash;60 / 0&ndash;140 / 0&ndash;260 km/h</b>-Skalierung (unbegrenzte Digitalanzeige, 30 s Haltezeit vor dem Herunterskalieren, Zeigergl&auml;ttung) und Peilrose f&uuml;r den Parkplatz.</p></div>
+<div class="feat"><b>🖼️ Eigenes Startbild &amp; DE/EN-Firmware</b><p>Vollfarbiges <b>220&times;300-RGB565</b>-Startbild im eigenen 132-KB-SPI-Flash (Zuschneide-Upload per USB &amp; Bluetooth, 1&ndash;5 s Dauer, jede Taste &uuml;berspringt) sowie separate <b>deutsche</b> (mit &auml;&ouml;&uuml;&szlig;) &amp; <b>englische</b> Firmware vor dem Flashen w&auml;hlbar.</p></div>
+<div class="feat"><b>📡 Vollst&auml;ndige APRS-TX-Funktionen &amp; WB4APR QSY</b><p>Eigener APRS-Status (<code>&gt;</code>), Objekte (<code>;</code>), Telemetrie (<code>T#</code> + PARM/UNIT), Mic-E-Notruf SOS (ignoriert Privatzonen), einstellbare <b>WB4APR-QSY</b>-Frequenz (z. B. 145.450MHz + Ton/Ablage), rotierende Kommentare, proportionaler Pfad, GPS-Zeitslots, w&auml;hlbarer Mic-E-Status und Festintervall-Modus.</p></div>
+<div class="feat"><b>🚴 4 Schnellprofile &amp; Seitentasten</b><p>Ein-Klick-Profile f&uuml;r <b>Auto / Fahrrad / Zu Fu&szlig; / POTA</b>, belegbare Seitentasten <b>S1 / S2</b> neben der PTT und &uuml;bersichtliches Men&uuml; mit <code>[1] STAT&gt;</code>, <code>[2] OBJ</code>, <code>[3] SOS</code>-Schnellaktionen.</p></div>
+<div class="feat"><b>🛠️ Geoid-H&ouml;he, Eco-Schlaf &amp; Migration</b><p>Automatische EGM96/NMEA- oder manuelle Geoid-H&ouml;henkorrektur (<b>ALT GEO</b>), Eco-Aufwachen (20 s ab Fix, 40 m Bewegung, optional Tasten-Reset), Privatzonen-Grenzsendung, abschaltbare Status-/Sende-LED, abbrechbarer UKW-Suchlauf und automatische Einstellungs-Migration auf v5.</p></div>
 </div></div>
-<div class="card"><h2>What it does</h2><div class="grid4">
-<div class="feat"><b>🧭 Smart Beaconing</b><p>Beacons by movement radius (50 m&ndash;1 km), min interval 30/60 s, standstill beacon (up to 24 h), corner pegging only above a speed you set (default 30° above 15 km/h), 8 s after the last beacon, or Off.</p></div>
+<div class="card leg-en"><h2>What it does</h2><div class="grid4">
+<div class="feat"><b>🧭 Smart Beaconing</b><p>Per-profile beacons by movement radius (50 m&ndash;1 km), min interval (30&ndash;180 s), standstill beacon (up to 24 h), corner pegging above a speed you set (3&ndash;50 km/h) with configurable hold-off (8&ndash;30 s), or Off.</p></div>
 <div class="feat"><b>📦 Packet format</b><p>Uncompressed (default), compressed (APRS 1.01 ch. 9, base-91) or Mic-E (ch. 10): shorter packets, same comment, altitude and course/speed. Checked against the spec examples and the aprslib decoder.</p></div>
-<div class="feat"><b>🔒 Safe by default</b><p>Callsign N0CALL = transmit locked. Busy-channel lockout (CSMA) before each packet. TX only on 144&ndash;148 / 420&ndash;450 MHz.</p></div>
-<div class="feat"><b>🏠 Privacy Zones</b><p>Two named quiet zones (free text, default Home &amp; Work; 250 m&ndash;2 km), set from GPS, a 4&ndash;10 character Maidenhead locator (e.g. JO21AB12CD, here on the page or on the radio) or lat/lon. No automatic beacons inside, resumes on exit.</p></div>
-<div class="feat"><b>🚴 5 screens</b><p>Tracker with live compass rose (GPS course), Maidenhead locator, GPS/Bluetooth status icons and the official APRS symbols; big Speedo with altitude profile; Back-to-Car / Zone / Target finder with arrow; offline Map; FM radio. All inside a 10 px bezel-safe margin.</p></div>
+<div class="feat"><b>🔒 Safe by default</b><p>Callsign N0CALL = transmit locked. Busy-channel lockout (CSMA) before each packet. Regional IARU 1/2/3 band limits with 10 kHz guard margin.</p></div>
+<div class="feat"><b>🏠 Privacy Zones</b><p>Four quiet zones (Home, Work, plus two free-text zones; 250 m&ndash;2 km), set from GPS, a 4&ndash;10 character Maidenhead locator (e.g. JO21AB12CD, here on the page or on the radio) or lat/lon. No automatic beacons inside, resumes on exit.</p></div>
+<div class="feat"><b>🚴 5 screens</b><p>Tracker with live compass rose (GPS course), Maidenhead locator, GPS/Bluetooth status icons and 12 APRS symbols; big Speedo with altitude profile; Back-to-Car / Zone / Target finder with arrow; offline Map; FM radio. All inside a 10 px bezel-safe margin.</p></div>
 <div class="feat"><b>🎯 Target navigation</b><p>Enter any 4&ndash;10 character Maidenhead locator (e.g. JO21AB12CD) on the radio or here; the Parking screen shows arrow and distance to it (key 0: Car &rarr; Zone &rarr; Target). Stored in the radio's memory chip.</p></div>
 <div class="feat"><b>⚙️ Clear menu</b><p>Grouped sections, value subpages, a two-line help under every option, trip day-counter reset, About page.</p></div>
 <div class="feat"><b>⌨️ Key guide</b><p>Menu &rarr; TOOLS &amp; DATA &rarr; Key guide: one page per screen (Global, Tracker, Speedo, Parking, Map, FM radio, Menu) with every key.</p></div>
-<div class="feat"><b>🗺️ Offline Map</b><p>Germany overview (state borders, motorways, major cities) or 1&ndash;4 Bundesl&auml;nder with forests, motorways, federal roads, minor roads at the finest tier and town names. Position marker with breadcrumb trail and scale bar; your uploaded GPX route as a blue line with a black outline. Keys on the Map view: &uarr;/&darr; zoom, P1/P2 switch state, 2/4/6/8 pan, 0 back to GPS, 5 labels on/off.</p></div>
-<div class="feat"><b>🗺️ GPX logger</b><p>480 KB ring (30,600 points) in the radio's memory chip; download as .gpx here over the K1 cable or Bluetooth.</p></div>
+<div class="feat"><b>🗺️ Offline Map</b><p>Germany overview (state borders, motorways, major cities) or 1&ndash;4 German federal states with forests, motorways, federal roads, minor roads at the finest tier and town names. Position marker with breadcrumb trail and scale bar; your uploaded GPX route as a blue line with a black outline. Keys on the Map view: &uarr;/&darr; zoom, P1/P2 switch state, 2/4/6/8 pan, 0 back to GPS, 5 labels on/off.</p></div>
+<div class="feat"><b>🗺️ GPX logger</b><p>348 KB ring (22,185 points, &gt;60 h; 132 KB reserved for custom boot image) in the radio's memory chip; download as .gpx here over the K1 cable or Bluetooth.</p></div>
 <div class="feat"><b>📈 Altitude profile</b><p>The Speedo draws the last ~29 minutes of GPS altitude (one sample every 20 s) next to the altitude reading.</p></div>
 <div class="feat"><b>🌗 Auto-Sun themes</b><p>Dark, Night Red, Day, or Auto Sun: solar elevation from GPS time + position switches day/night. Without a GPS fix it uses the time and position sent over Bluetooth (Time &amp; location sync); GPS always takes over again.</p></div>
 </div></div>
+<div class="card leg-de"><h2>Was UV-Beacon32 kann</h2><div class="grid4">
+<div class="feat"><b>🧭 SmartBeacon je Profil</b><p>Baken nach Bewegungsradius (50 m&ndash;1 km), Mindestintervall (30&ndash;180 s), Standbake (bis 24 h), Kurvenbaken ab einstellbarer Geschwindigkeit (3&ndash;50 km/h) mit Sperrzeit (8&ndash;30 s) oder Aus &mdash; getrennt f&uuml;r jedes Profil.</p></div>
+<div class="feat"><b>📦 Paketformat</b><p>Unkomprimiert (Standard), komprimiert (APRS 1.01 Kap. 9, Base-91) oder Mic-E (Kap. 10): k&uuml;rzere Pakete, gleicher Kommentar, H&ouml;he und Kurs/Geschwindigkeit. Gepr&uuml;ft gegen die Spezifikation und aprslib.</p></div>
+<div class="feat"><b>🔒 Sicher ab Werk</b><p>Rufzeichen N0CALL = Sendesperre. Freikanalpr&uuml;fung (CSMA) vor jedem Paket. Regionale IARU-Bandgrenzen (Region 1/2/3) mit 10 kHz Schutzabstand.</p></div>
+<div class="feat"><b>🏠 Privatzonen</b><p>Vier Ruhezonen (Zuhause, Arbeit und zwei frei benennbare Zonen; 250 m&ndash;2 km), setzbar per GPS, 4&ndash;10-stelligem Maidenhead-Locator (z. B. JO21AB12CD, hier auf der Seite oder am Ger&auml;t) oder Koordinaten. Innen keine automatischen Baken, danach normal weiter.</p></div>
+<div class="feat"><b>🚴 5 Bildschirme</b><p>Tracker mit Live-Kompassrose (GPS-Kurs), Maidenhead-Locator, GPS-/Bluetooth-Symbolen und offiziellen APRS-Symbolen; gro&szlig;er Tacho mit H&ouml;henprofil; Parkplatz-/Zonen-/Ziel-Finder mit Pfeil; Offline-Karte; UKW-Radio. Alles innerhalb von 10 px Sicherheitsrand.</p></div>
+<div class="feat"><b>🎯 Zielnavigation</b><p>Beliebigen 4&ndash;10-stelligen Maidenhead-Locator (z. B. JO21AB12CD) am Ger&auml;t oder hier eingeben; der Parkplatz-Bildschirm zeigt Pfeil und Entfernung dorthin (Taste 0: Auto &rarr; Zone &rarr; Ziel).</p></div>
+<div class="feat"><b>⚙️ &Uuml;bersichtliches Men&uuml;</b><p>Gruppierte Bereiche, Unterseiten f&uuml;r Werte, zweizeilige Hilfe unter jedem Punkt, Tagesz&auml;hler-Reset, Info-Seite.</p></div>
+<div class="feat"><b>⌨️ Tasten&uuml;bersicht</b><p>Men&uuml; &rarr; WERKZEUGE &amp; DATEN &rarr; Tasten&uuml;bersicht: eine Seite je Bildschirm mit jeder Taste.</p></div>
+<div class="feat"><b>🗺️ Offline-Karte</b><p>Deutschland-&Uuml;bersicht (Landesgrenzen, Autobahnen, gro&szlig;e St&auml;dte) oder 1&ndash;4 Bundesl&auml;nder mit W&auml;ldern, Autobahnen, Bundesstra&szlig;en, Nebenstra&szlig;en in der feinsten Stufe und Ortsnamen. Positionsmarker mit Spur und Ma&szlig;stab; hochgeladene GPX-Route als blaue Linie mit schwarzem Rand. Tasten: &uarr;/&darr; Zoom, P1/P2 Bundesland, 2/4/6/8 verschieben, 0 = GPS, 5 Ortsnamen ein/aus.</p></div>
+<div class="feat"><b>🗺️ GPX-Logger</b><p>348-KB-Ringspeicher (22.185 Punkte, &gt;60 h; 132 KB f&uuml;r eigenes Startbild reserviert) im Speicherchip des Ger&auml;ts; Download als .gpx hier &uuml;ber K1-Kabel oder Bluetooth.</p></div>
+<div class="feat"><b>📈 H&ouml;henprofil</b><p>Der Tacho zeichnet die letzten ~29 Minuten GPS-H&ouml;he (ein Messwert alle 20 s) direkt neben der H&ouml;henanzeige.</p></div>
+<div class="feat"><b>🌗 Auto-Sonne-Farbschemen</b><p>Dunkel, Nacht-Rot, Tag oder Auto-Sonne: der Sonnenstand aus GPS-Zeit und Position schaltet Tag/Nacht automatisch um. Ohne GPS-Fix nutzt das Ger&auml;t Zeit und Position aus der Bluetooth-Synchronisation; GPS &uuml;bernimmt danach wieder.</p></div>
+</div></div>
 </section>
 <section class="tab" id="tab-flash">
-<div class="card" id="mapcard"><h2>1 &middot; Choose an offline map (optional)</h2>
-<p class="dim">Free flash after the firmware holds an offline map, spliced onto the image when you flash. Germany Overview is a fixed compact option. Bundesl&auml;nder share the free flash: the fewer you pick, the finer the detail (Tier&nbsp;1 = 1 state &hellip; Tier&nbsp;4 = 4 states). On the radio: <b>#</b> to the Map view, &uarr;/&darr; zoom, P1/P2 switch state, 2/4/6/8 pan, 0 = GPS.</p>
-<label><input type="radio" name="mapmode" value="none" checked> No Map</label>
-<label><input type="radio" name="mapmode" value="de"> Germany Overview</label>
-<label><input type="radio" name="mapmode" value="states"> 1&ndash;4 Bundesl&auml;nder</label>
+<div class="card" id="mapcard">
+<div class="stephead"><span class="stepnum">1</span><h2 style="margin:0" data-i18n="s1_title">Choose Firmware Language &amp; Offline Map (optional)</h2></div>
+<p style="margin:8px 0 12px"><label><b data-i18n="fw_lang">Firmware language:</b> <select id="fwLang"><option value="en">English (EN)</option><option value="de">Deutsch (DE, mit Umlauten)</option></select></label> &nbsp; <span class="dim" style="font-family:ui-monospace,monospace;font-size:.86rem"><span id="imginfo"></span></span></p>
+<p class="dim" data-i18n="s1_desc">Free flash after the firmware holds an offline map, spliced onto the image when you flash. Germany Overview is a fixed compact option; 1&ndash;4 German federal states share the free flash (fewer states = finer detail). On the radio: <b>#</b> to Map, &uarr;/&darr; zoom, P1/P2 state, 2/4/6/8 pan, 0 = GPS.</p>
+<label><input type="radio" name="mapmode" value="none" checked> <span data-i18n="map_none">No Map</span></label> &nbsp;
+<label><input type="radio" name="mapmode" value="de"> <span data-i18n="map_de">Germany Overview</span></label> &nbsp;
+<label><input type="radio" name="mapmode" value="states"> <span data-i18n="map_states">1&ndash;4 German federal states</span></label>
 <div id="states" class="grid" style="margin-top:8px"></div>
-<h3>Map previews</h3>
-<p class="dim">Drawn here from the real map packs (BKG DLM1000 / VG2500): borders, forests, motorways, federal roads and towns. Click a Bundesland to pick it.</p>
+<h3 data-i18n="map_prev">Map previews</h3>
+<p class="dim" data-i18n="map_prev_d">Drawn here from the real map packs (BKG DLM1000 / VG2500). Click a state to toggle it.</p>
 <div id="mapthumbs" class="thumbs"></div>
 <p id="mapmsg" class="warn" style="display:none"></p>
 <div id="mappreview" class="dim"></div>
-<div style="background:#333;height:12px;border-radius:6px;overflow:hidden;margin:6px 0"><div id="mapbar" style="height:12px;width:0;background:#3a7"></div></div>
-<p><button id="btnBin">Download .bin (firmware + map)</button></p>
+<div style="background:#1c2b3c;height:10px;border-radius:5px;overflow:hidden;margin:6px 0"><div id="mapbar" style="height:10px;width:0;background:var(--ac)"></div></div>
+<p style="margin-bottom:0"><button id="btnBin" disabled data-i18n="btn_bin">Download .bin (firmware + map)</button> <span id="binhint" class="dim" style="font-size:.86rem" data-i18n="bin_hint">Confirm the 3 checkboxes in Step 2 to enable download &amp; flashing.</span></p>
 </div>
-<div class="card"><h2>2 &middot; Flash over the cable</h2>
-<p class="warn">A computer (Mac or PC) with Chrome or Edge (Web Serial). Programming cable (K1, CH340). The radio's own update loader is used and never overwritten, so you can always flash WaveX again. <b>There is no known way back to the original Baofeng firmware.</b> <b>Transmitting needs an amateur radio licence.</b></p>
-<label><input type="checkbox" id="agree"> I understand this is experimental open-source firmware (GPL-3.0, no warranty).</label><br><br>
-<button id="btnFlash">Connect &amp; flash UV-Beacon32</button> <span id="st"></span>
-<p><progress id="prog" max="1" value="0"></progress></p>
-<p class="dim">Click the button, pick the <b>USB-SERIAL CH340</b> port, then switch the radio off and on (no buttons). Image: <span id="imginfo"></span></p></div>
-<div class="card"><h2>3 &middot; Or flash over Bluetooth</h2>
-<p class="dim">Same image as the cable flash (firmware + selected map). WaveX 9.0's Bluetooth update: page by page with CRC32, first page written last; if it is cut off, the radio's loader waits and the cable flash finishes it. Battery &ge; 7.2 V.</p>
-<p><button id="btnBleFlash" disabled>Flash over Bluetooth</button> <span id="bfst"></span></p>
-<p><progress id="bprog" max="1" value="0"></progress></p>
+
+<div class="card">
+<div class="stephead"><span class="stepnum">2</span><h2 style="margin:0" data-i18n="s2_title">Confirm &amp; Flash Firmware (USB Cable or Bluetooth)</h2></div>
+<p class="warn" data-i18n="s2_warn">Use a computer or laptop with Chrome or Edge (Web Serial for USB K1/CH340 cable, or Web Bluetooth on computer/tablet/smartphone). The radio's own update loader is never overwritten. <b>Transmitting needs an amateur radio licence.</b></p>
+<div class="warnbox">
+<div class="leg-en">
+<h3>Read this before flashing</h3>
+<ul>
+<li>There is no way back to the original Baofeng firmware. No file to restore it on the UV-32 is known. You can go back to WaveX.</li>
+<li>This is experimental firmware from a private project. Flashing can damage the radio and may void its warranty.</li>
+<li>You may only transmit if you are authorised to, for example with an amateur radio licence. The rules of the country you transmit in apply.</li>
+<li>The firmware limits transmitting to the bands of the region you set. This is a technical limit, not a permission. In Germany, amateur radio is limited to 144&ndash;146 and 430&ndash;440 MHz.</li>
+<li>APRS beacons are public. Anyone can receive your callsign and position, and they often stay on the internet permanently. SOS also transmits inside privacy zones.</li>
+<li>The modified radio may no longer match the manufacturer's CE declaration. Check this before you sell it or pass it on.</li>
+</ul>
 </div>
+<div class="leg-de">
+<h3>Vor dem Flashen lesen</h3>
+<ul>
+<li>Es gibt keinen Weg zur&uuml;ck zur Originalfirmware von Baofeng. F&uuml;r den UV-32 ist keine Datei zum Zur&uuml;ckspielen bekannt. Zur&uuml;ck auf WaveX geht.</li>
+<li>Das ist experimentelle Firmware aus einem privaten Projekt. Beim Flashen kann das Funkger&auml;t besch&auml;digt werden, und die Garantie kann erl&ouml;schen.</li>
+<li>Senden darf nur, wer daf&uuml;r berechtigt ist, zum Beispiel mit einer Amateurfunkzulassung. Es gelten die Regeln des Landes, in dem du sendest.</li>
+<li>Die Firmware begrenzt das Senden auf die B&auml;nder der eingestellten Region. Das ist eine technische Grenze und keine Erlaubnis. In Deutschland sind im Amateurfunk nur 144&ndash;146 und 430&ndash;440 MHz erlaubt.</li>
+<li>APRS-Baken sind &ouml;ffentlich. Rufzeichen und Position kann jeder empfangen, und sie landen oft dauerhaft im Internet. SOS sendet auch in Privatzonen.</li>
+<li>Das umgebaute Ger&auml;t entspricht wom&ouml;glich nicht mehr der CE-Erkl&auml;rung des Herstellers. Kl&auml;re das, bevor du es verkaufst oder weitergibst.</li>
+</ul>
+</div>
+<div class="agreelist">
+<label><input type="checkbox" id="agree1"> <span data-i18n="agree1_txt">I understand that I cannot return to the original firmware.</span></label>
+<label><input type="checkbox" id="agree2"> <span data-i18n="agree2_txt">I am responsible for being authorised to transmit on the frequencies I set.</span></label>
+<label><input type="checkbox" id="agree3"> <span data-i18n="agree3_txt">I have read these notes and flash at my own responsibility.</span></label>
+</div>
+<p class="liabnote leg-en">UV-Beacon32 is free of charge and comes without warranty, as far as the law allows. Statutory liability for intent and gross negligence is unaffected. Do not rely on this radio in an emergency: the SOS function does not replace an emergency call. In the EU, call 112.</p>
+<p class="liabnote leg-de">UV-Beacon32 ist kostenlos und wird ohne Gew&auml;hrleistung bereitgestellt, soweit das Gesetz es zul&auml;sst. Die gesetzliche Haftung f&uuml;r Vorsatz und grobe Fahrl&auml;ssigkeit bleibt unber&uuml;hrt. Verlass dich im Notfall nicht auf dieses Ger&auml;t: Die SOS-Funktion ersetzt keinen Notruf. In der EU gilt die 112.</p>
+</div>
+<div class="flashgrid">
+<div class="flashbox">
+<h3 style="margin-top:0" data-i18n="usb_h">Option A &middot; USB Programming Cable (K1 / CH340)</h3>
+<p class="dim" data-i18n="usb_d">Click Flash, pick the <b>USB-SERIAL CH340</b> port, then switch the radio off and on (no buttons).</p>
+<p><button id="btnFlash" disabled data-i18n="btn_flash">Connect &amp; flash UV-Beacon32</button> <span id="st"></span></p>
+<progress id="prog" max="1" value="0"></progress>
+</div>
+<div class="flashbox">
+<h3 style="margin-top:0" data-i18n="ble_h">Option B &middot; Bluetooth OTA (BLE)</h3>
+<p class="dim" data-i18n="ble_d">Connect via the BLE bar above and press <b>OK</b> on the radio. Page-by-page CRC32 update (battery &ge; 7.2 V).</p>
+<p><button id="btnBleFlash" disabled data-i18n="btn_bleflash">Flash over Bluetooth</button> <span id="bfst"></span></p>
+<progress id="bprog" max="1" value="0"></progress>
+</div>
+</div>
+</div>
+
+<div class="card" id="bootcard">
+<div class="stephead"><span class="stepnum">3</span><h2 style="margin:0" data-i18n="s3_title">Custom Boot Image (optional, 220 &times; 300 RGB565)</h2></div>
+<p class="dim" data-i18n="s3_desc">Upload any PNG/JPG/WebP photo or callsign logo. It is automatically aspect-fill cropped to <b>220 &times; 300 px</b> and stored in the dedicated 132 KB SPI flash region (<code>0x1D7000</code>) without reflashing firmware. Press any key on boot to skip.</p>
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+<div style="text-align:center">
+<canvas id="bootPreview" width="220" height="300" style="width:176px;height:240px;border:2px solid var(--bd);border-radius:8px;background:#000;display:block"></canvas>
+<div class="safenote" data-i18n="safe_note">Bottom 26 px = firmware footer safe zone</div>
+</div>
+<div style="flex:1;min-width:240px">
+<div id="bootDrop" style="border:2px dashed var(--ac);border-radius:10px;padding:16px;text-align:center;margin-bottom:10px;cursor:pointer;background:var(--card2)"><span data-i18n="boot_drop">Drop an image here or</span> <input type="file" id="bootFile" accept="image/*"></div>
+<p><label><input type="checkbox" id="bootOverlay" checked> <span data-i18n="boot_ov">Show callsign &amp; UV-Beacon32 version bar in bottom 26 px safe zone</span></label></p>
+<p><button id="btnBootUsb" data-i18n="btn_busb">Flash Boot Image (USB)</button> <button id="btnBootBle" disabled data-i18n="btn_bble">Flash Boot Image (BLE)</button> <button id="btnBootClr" disabled data-i18n="btn_bclr">Clear (BLE)</button></p>
+<p><progress id="bootProg" max="1" value="0"></progress></p>
+<p><span id="bootSt" class="dim"></span></p>
+</div></div></div>
 </section>
 <section class="tab" id="tab-setup">
-<div class="card"><h2>4 &middot; All settings over Bluetooth (remote control)</h2>
-<p class="dim">The same 6 groups as the radio's Menu. <b>Read from radio</b> first, open a group, change what you like, then <b>Save to radio</b> (only changed values are sent, each one checked by the radio).</p>
+<div class="card"><h2 data-i18n="s4_title">4 &middot; All settings over Bluetooth (remote control)</h2>
+<p class="dim" data-i18n="s4_desc">The same 6 groups as the radio's Menu. <b>Read from radio</b> first, open a group, change what you like, then <b>Save to radio</b> (only changed values are sent, each one checked by the radio).</p>
 <div id="blecfg"></div>
-<p><button id="btnCfgRead" disabled>Read from radio</button> <button id="btnCfgWrite" disabled>Save to radio</button> <button id="btnBeacon" disabled>Send beacon now</button> <button id="btnReboot" disabled>Restart radio</button> <span id="cfst"></span></p></div>
-<div class="card"><h2>5 &middot; Time &amp; location sync</h2>
-<p class="dim">Sends this computer's clock (UTC) and, if you allow it, its location to the radio. The radio uses them only while it has no live GPS (indoors, or while Bluetooth pauses the GPS): GPS time and a GPS fix always take over again. The radio's GPS icon and satellite count stay honest &mdash; no fake fix.</p>
-<p><button id="btnSync" disabled>Sync time &amp; location</button> <button id="btnSyncT" disabled>Sync time only</button> <label><input type="checkbox" id="syncAuto" checked> sync time on connect</label></p>
-<p class="dim"><label>Manual position if the browser cannot share its location: <input id="syncMan" placeholder="JO21AB or 51.02, 4.04" size="22"></label></p>
+<p class="dim" data-i18n="setup_intro"><b>1.</b> Connect via Bluetooth above and press <b>OK</b> on the radio. <b>2.</b> Click <b>Read from radio</b> (or <b>Backup (.json)</b> before a firmware update &mdash; also works on v0.50.2). <b>3.</b> Edit your profiles and click <b>Save to radio</b>. <i>Note: FM radio presets are stored separately and not included in backups.</i></p>
+<div class="cfgbar"><button id="btnCfgRead" disabled data-i18n="btn_read">Read from radio</button> <button id="btnCfgWrite" disabled data-i18n="btn_save">Save to radio</button> <button id="btnCfgBackup" disabled data-i18n="btn_backup">Backup (.json)</button> <button id="btnCfgRestore" disabled data-i18n="btn_restore">Restore (.json)</button><input type="file" id="cfgRestFile" accept=".json" style="display:none"> <button id="btnBeacon" disabled data-i18n="btn_bcn">Send beacon now</button> <button id="btnReboot" disabled data-i18n="btn_reboot">Restart radio</button> <span id="cfst"></span></div></div>
+<div class="card"><h2 data-i18n="s5_title">5 &middot; Time &amp; location sync</h2>
+<p class="dim" data-i18n="s5_desc">Sends this device's clock (UTC) and, if you allow it, its location to the radio. The radio uses them only while it has no live GPS (indoors, or while Bluetooth pauses the GPS): GPS time and a GPS fix always take over again. The radio's GPS icon and satellite count stay honest &mdash; no fake fix.</p>
+<p><button id="btnSync" disabled data-i18n="btn_sync">Sync time &amp; location</button> <button id="btnSyncT" disabled data-i18n="btn_synct">Sync time only</button> <label><input type="checkbox" id="syncAuto" checked> <span data-i18n="sync_auto">sync time on connect</span></label></p>
+<p class="dim"><label><span data-i18n="sync_man">Manual position if the browser cannot share its location:</span> <input id="syncMan" placeholder="JO21AB / 51.02, 4.04" size="22"></label></p>
 <p><span id="syst"></span></p>
 </div>
 </section>
 <section class="tab" id="tab-data">
-<div class="card"><h2>6 &middot; Download the GPX track over the cable</h2>
-<p>Radio on the tracker screen, cable plugged in. The page knocks on the cable (the radio opens its read-only link by itself) or use <b>Menu &rarr; Cable link GPX</b>.</p>
-<button id="btnGpx">Connect &amp; download .gpx</button> <span id="gst"></span>
+<div class="card"><h2 data-i18n="s6_title">6 &middot; Download the GPX track over the cable</h2>
+<p data-i18n="s6_desc">Radio on the tracker screen, cable plugged in. The page knocks on the cable (the radio opens its read-only link by itself) or use <b>Menu &rarr; Cable link GPX</b>.</p>
+<button id="btnGpx" data-i18n="btn_gpx">Connect &amp; download .gpx</button> <span id="gst"></span>
 <p><progress id="gprog" max="1" value="0"></progress></p></div>
-<div class="card"><h2>7 &middot; Download the GPX track over Bluetooth</h2>
-<p><button id="btnBleGpx" disabled>Download .gpx over Bluetooth</button> <span id="bgst"></span></p>
+<div class="card"><h2 data-i18n="s7_title">7 &middot; Download the GPX track over Bluetooth</h2>
+<p><button id="btnBleGpx" disabled data-i18n="btn_blegpx">Download .gpx over Bluetooth</button> <span id="bgst"></span></p>
 <p><progress id="bgprog" max="1" value="0"></progress></p>
 </div>
-<div class="card"><h2>8 &middot; GPX route on the map (upload)</h2>
-<p class="dim">Pick a .gpx file (track or route): up to 3,070 points are stored in a separate area of the radio's memory chip (not the track log) and drawn as a blue line with a black outline on the Map view. The header is written last, so a cut-off upload never shows a broken line. Clear it here or on the radio (Menu &rarr; TOOLS &amp; DATA &rarr; Clear GPX route).</p>
-<p><input type="file" id="rtFile" accept=".gpx"> <button id="btnRtUp" disabled>Upload route</button> <button id="btnRtClr" disabled>Clear route</button> <span id="rtst"></span></p>
+<div class="card"><h2 data-i18n="s8_title">8 &middot; GPX route on the map (upload)</h2>
+<p class="dim" data-i18n="s8_desc">Pick a .gpx file (track or route): up to 3,070 points are stored in a separate area of the radio's memory chip (not the track log) and drawn as a blue line with a black outline on the Map view. The header is written last, so a cut-off upload never shows a broken line. Clear it here or on the radio (Menu &rarr; TOOLS &amp; DATA &rarr; Clear GPX route).</p>
+<p><input type="file" id="rtFile" accept=".gpx"> <button id="btnRtUp" disabled data-i18n="btn_rtup">Upload route</button> <button id="btnRtClr" disabled data-i18n="btn_rtclr">Clear route</button> <span id="rtst"></span></p>
 <p><progress id="rtprog" max="1" value="0"></progress></p>
 </div>
 </section>
 <section class="tab" id="tab-manual">
-__SCREENS__
-<div class="card" id="controls"><h2>Controls</h2>
+<div class="leg-en">__SCREENS__</div>
+<div class="card man leg-de" id="screens-de"><h2>Bildschirme im Detail</h2>
+<h3>Statusleiste (oben auf Tracker, Tacho, Parkplatz, Karte, UKW)</h3><ul><li>Links: dein Rufzeichen mit SSID (NO CALL in Orange, bis eines gesetzt ist) oder der Bildschirmname.</li><li>Bluetooth-Symbol: grau = aus, Akzentfarbe = ein und bereit, blau = mit der Seite verbunden.</li><li>GPS-Symbol und Satellitenanzahl: gr&uuml;n = Positionsfix, orange = Suche, grau = GPS pausiert (Eco-Modus, Ruhezone oder Bluetooth ein).</li><li>Kleiner Kompass und Kurs in Grad (grau im Stand).</li><li>Gr&uuml;nes FM bei laufendem UKW-Radio; rechts die Akkuspannung (rot unterhalb der Akku-Grenze).</li></ul>
+<h3>Bildschirm 1 &ndash; Tracker</h3><ul><li>Statuszeile (aktueller Zustand, z. B. LOW BATT) und empfangene Satelliten.</li><li>LOC: dein 8-stelliger Maidenhead-Locator. Ohne Fix erscheint LAST (letzte GPS-Position) oder LOC BT (Position von der Webseite). Bei aktiver Positionsgenauigkeit (Ambiguity) erscheint rechts der Hinweis (~200m / ~2km / ~19km / ~111k).</li><li>Kurs in Grad mit Kompassrose, Geschwindigkeit, APRS-Symbol, Position, H&ouml;he und aktive APRS-Frequenz.</li><li>Gesendete Baken (TX) und Countdown-Balken bis zur n&auml;chsten Bake. P2 &ouml;ffnet die Statistik.</li></ul>
+<h3>Bildschirm 2 &ndash; Tacho</h3><ul><li>Gro&szlig;e Geschwindigkeit in km/h oder mph (Men&uuml; &rarr; Units / Einheiten).</li><li>Tagesstrecke, H&ouml;he mit Balkenprofil der letzten ~29 Minuten (ein Balken alle 20 s), Uhrzeit, Sonnenauf- und -untergang sowie Bewegungsrichtung.</li></ul>
+<h3>Bildschirm 3 &ndash; Parkplatz / Zuhause / Ziel</h3><ul><li>Taste 0 wechselt das Ziel: Auto &rarr; Zone 1 (Zuhause) &rarr; Ziel.</li><li>Auto: P2 speichert deine aktuelle Position als Parkplatz (GPS-Fix n&ouml;tig). Zweimal Pfeil-runter l&ouml;scht den gespeicherten Parkplatz (erste Taste fragt nach, jede andere bricht ab).</li><li>Zuhause: Mittelpunkt von Privatzone 1 (Men&uuml; &rarr; PRIVACY ZONES).</li><li>Ziel: beliebiger 4&ndash;10-stelliger Locator aus Men&uuml; &rarr; TOOLS &amp; DATA &rarr; Target (oder hier auf der Seite).</li><li>Der Pfeil zeigt zum Ziel, darunter steht die Entfernung. In Bewegung relativ zur Fahrtrichtung, im Stand nach Norden ausgerichtet.</li></ul>
+<h3>Bildschirm 4 &ndash; Offline-Karte</h3><ul><li>Deine Position mit Brotkrumenspur und Ma&szlig;stab auf der geflashten Karte (Deutschland-&Uuml;bersicht oder 1&ndash;4 Bundesl&auml;nder).</li><li>&uarr;/&darr; Zoom, P1/P2 vorherige/n&auml;chste Karte, 2/8 Nord/S&uuml;d, 4/6 West/Ost verschieben, 0 zur&uuml;ck zum GPS (Folgen), 5 Ortsnamen ein/aus.</li><li>Eine hochgeladene GPX-Route wird als blaue Linie mit schwarzem Rand gezeichnet.</li></ul>
+<h3>Bildschirm 5 &ndash; UKW-Radio</h3><ul><li>Gro&szlig;e Frequenz in MHz, Signalbalken, Ein/Aus-Status und die vier Speicherpl&auml;tze.</li><li>0 ein/aus; &uarr;/&darr; 0,1 MHz (halten zum Wiederholen); P1/P2 Suchlauf abw&auml;rts/aufw&auml;rts (jede andere Taste stoppt).</li><li>Frequenz eintippen: 945 = 94,5 MHz, 1035 = 103,5 MHz (mit 8, 9 oder 1 beginnen; BACK bricht ab).</li><li>* und 1&ndash;4 ruft einen Speicher ab; * * und 1&ndash;4 speichert die aktuelle Frequenz.</li><li>UKW spielt auf den anderen Bildschirmen weiter, bis du hier 0 dr&uuml;ckst. W&auml;hrend einer Bake wird kurz stummgeschaltet.</li></ul>
+<h3>Statistik (P2 auf den Hauptbildschirmen)</h3><ul><li>Gesamtz&auml;hler (Kilometer und Baken) werden nie gel&ouml;scht.</li><li>Tagesstrecke: Distanz, Maximal- und Durchschnittsgeschwindigkeit, H&ouml;henmeter, Baken, Bewegungszeit, Locator und gespeicherte Trackpunkte.</li><li>0 oder OK zweimal setzt die Tagesstrecke zur&uuml;ck.</li></ul>
+<h3>Men&uuml;, Texteingabe und Tasten&uuml;bersicht</h3><ul><li>OK &ouml;ffnet das Men&uuml; mit sechs Gruppen; &uarr;/&darr; w&auml;hlt, OK &ouml;ffnet, P1/P2 &auml;ndert direkt, BACK geht eine Ebene zur&uuml;ck und speichert beim Verlassen.</li><li>Texteingabe per Mehrfachtippen (2 = ABC2 &hellip;; * = Leerzeichen in Textfeldern), &uarr;/&darr; l&ouml;scht, OK speichert, BACK bricht ab.</li><li>Tasten&uuml;bersicht (TOOLS &amp; DATA): eine Seite pro Bildschirm mit allen Tasten.</li></ul>
+</div>
+<div class="card leg-en" id="controls"><h2>Controls</h2>
 <h3>All main screens (Tracker, Speedo, Parking, Map, FM radio)</h3><table>
 <tr><td><kbd>#</kbd></td><td>Next screen: Tracker &rarr; Speedo &rarr; Parking &rarr; Map &rarr; FM radio &rarr; Tracker</td></tr>
 <tr><td>Top knob</td><td>Turn: next / previous screen (clockwise = next); in lists Up / Down. Ignored while keys are locked; the first click wakes a dark screen. Menu &rarr; DISPLAY &amp; THEME &rarr; Knob: Screens / Off</td></tr>
 <tr><td><kbd>*</kbd></td><td>Quick theme (Auto Sun / Dark / Night Red / Day); hold <kbd>*</kbd>: key lock on/off</td></tr>
 <tr><td>PTT (short)</td><td>Manual beacon (works even below the low-battery limit)</td></tr>
 <tr><td><kbd>OK</kbd></td><td>Settings menu</td></tr>
-<tr><td><kbd>P1</kbd></td><td>Next quick profile: Car / Bike / Hike / POTA (all renamable)</td></tr>
+<tr><td><kbd>P1</kbd></td><td>Next quick profile: Car / Bike / On Foot / POTA (all renamable)</td></tr>
 <tr><td><kbd>P2</kbd></td><td>Statistics (on Parking: <b>Set Parking</b> here, needs a GPS fix)</td></tr>
 <tr><td><kbd>Back</kbd></td><td>Screen off (the first key press only wakes it)</td></tr></table>
 <h3>Parking</h3><table>
@@ -134,7 +312,7 @@ __SCREENS__
 <tr><td><kbd>0</kbd></td><td>Goal: Car &rarr; Zone 1 &rarr; Target (Menu &rarr; TOOLS &amp; DATA &rarr; Target locator)</td></tr></table>
 <h3>Map (when a map is loaded)</h3><table>
 <tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Zoom in / out</td></tr>
-<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Previous / next map (Bundesland)</td></tr>
+<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Previous / next map (German federal state)</td></tr>
 <tr><td><kbd>2</kbd> <kbd>8</kbd> / <kbd>4</kbd> <kbd>6</kbd></td><td>Pan north / south, west / east</td></tr>
 <tr><td><kbd>0</kbd></td><td>Back to the GPS position (follow)</td></tr>
 <tr><td><kbd>5</kbd></td><td>Town labels on / off</td></tr></table>
@@ -153,27 +331,144 @@ __SCREENS__
 <tr><td>Text editor</td><td>Keypad multi-tap (2 s), <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> delete, <kbd>OK</kbd> save, <kbd>Back</kbd> cancel</td></tr>
 <tr><td>Statistics</td><td><kbd>0</kbd> or <kbd>OK</kbd> twice: reset the trip; History: <kbd>&uarr;</kbd>/<kbd>&darr;</kbd></td></tr>
 <tr><td>Key guide</td><td><kbd>&darr;</kbd>/<kbd>P2</kbd>/<kbd>#</kbd> next page, <kbd>&uarr;</kbd>/<kbd>P1</kbd> previous, <kbd>Back</kbd>/<kbd>OK</kbd> exit</td></tr></table></div>
+<div class="card leg-de" id="controls-de"><h2>Bedienung</h2>
+<h3>Alle Hauptbildschirme (Tracker, Tacho, Parkplatz, Karte, UKW-Radio)</h3><table>
+<tr><td><kbd>#</kbd></td><td>N&auml;chster Bildschirm: Tracker &rarr; Tacho &rarr; Parkplatz &rarr; Karte &rarr; UKW-Radio &rarr; Tracker</td></tr>
+<tr><td>Drehknopf oben</td><td>Drehen: n&auml;chster / vorheriger Bildschirm (im Uhrzeigersinn = weiter); in Listen hoch / runter. Bei Tastensperre ignoriert; der erste Klick weckt das dunkle Display. Men&uuml; &rarr; DISPLAY &amp; THEME &rarr; Knob</td></tr>
+<tr><td><kbd>*</kbd></td><td>Farbschema wechseln (Auto-Sonne / Dunkel / Nacht-Rot / Tag); <kbd>*</kbd> halten: Tastensperre ein/aus</td></tr>
+<tr><td>PTT (kurz)</td><td>Manuelle Bake (funktioniert auch unterhalb der Akku-Grenze)</td></tr>
+<tr><td><kbd>OK</kbd></td><td>Einstellungsmen&uuml;</td></tr>
+<tr><td><kbd>P1</kbd></td><td>N&auml;chstes Schnellprofil: Auto / Fahrrad / Zu Fu&szlig; / POTA (alle umbenennbar)</td></tr>
+<tr><td><kbd>P2</kbd></td><td>Statistik (auf Parkplatz: <b>Parkplatz speichern</b>, GPS-Fix n&ouml;tig)</td></tr>
+<tr><td><kbd>Back</kbd></td><td>Display aus (der erste Tastendruck weckt es nur auf)</td></tr></table>
+<h3>Parkplatz</h3><table>
+<tr><td><kbd>P2</kbd></td><td>Parkplatz-Position speichern (GPS-Fix n&ouml;tig)</td></tr>
+<tr><td><kbd>&darr;</kbd> <kbd>&darr;</kbd></td><td>Zweimal runter: <b>gespeicherten Parkplatz l&ouml;schen</b> (Ziel Auto; erster Druck fragt nach, jede andere Taste bricht ab)</td></tr>
+<tr><td><kbd>0</kbd></td><td>Ziel wechseln: Auto &rarr; Zone 1 &rarr; Ziel (Men&uuml; &rarr; TOOLS &amp; DATA &rarr; Target)</td></tr></table>
+<h3>Karte (wenn eine Karte geladen ist)</h3><table>
+<tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Hinein- / Herauszoomen</td></tr>
+<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Vorherige / n&auml;chste Karte (Bundesland)</td></tr>
+<tr><td><kbd>2</kbd> <kbd>8</kbd> / <kbd>4</kbd> <kbd>6</kbd></td><td>Nach Nord / S&uuml;d, West / Ost verschieben</td></tr>
+<tr><td><kbd>0</kbd></td><td>Zur&uuml;ck zur GPS-Position (Folgen)</td></tr>
+<tr><td><kbd>5</kbd></td><td>Ortsnamen ein / aus</td></tr></table>
+<h3>UKW-Radio</h3><table>
+<tr><td><kbd>0</kbd></td><td>UKW ein / aus (spielt auf anderen Bildschirmen weiter; <b>FM</b> in der Statusleiste)</td></tr>
+<tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>&plusmn;0,1 MHz abstimmen (halten zum Wiederholen), 87,5&ndash;108,0 MHz</td></tr>
+<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Suchlauf abw&auml;rts / aufw&auml;rts (jede andere Taste stoppt)</td></tr>
+<tr><td><kbd>8</kbd> <kbd>9</kbd> <kbd>1</kbd></td><td>Frequenz eintippen: 945 = 94,5 MHz, 1035 = 103,5 MHz; <kbd>Back</kbd> bricht ab</td></tr>
+<tr><td><kbd>*</kbd> <kbd>1</kbd>&ndash;<kbd>4</kbd></td><td>Speicher 1&ndash;4 abrufen; <kbd>*</kbd> <kbd>*</kbd> <kbd>1</kbd>&ndash;<kbd>4</kbd> speichert die Frequenz</td></tr>
+<tr><td><kbd>Back</kbd></td><td>Display aus &mdash; UKW spielt weiter</td></tr></table>
+<h3>Men&uuml;</h3><table>
+<tr><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Gruppe / Punkt w&auml;hlen (halten zum Wiederholen)</td></tr>
+<tr><td><kbd>OK</kbd></td><td>Gruppe &ouml;ffnen, Werteseite / Eingabe &ouml;ffnen, Aktion ausf&uuml;hren</td></tr>
+<tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Ausgew&auml;hlten Wert &auml;ndern</td></tr>
+<tr><td><kbd>Back</kbd></td><td>Eine Ebene zur&uuml;ck; Verlassen des Men&uuml;s speichert</td></tr>
+<tr><td>Texteingabe</td><td>Mehrfachtippen (2 s), <kbd>*</kbd> Leerzeichen, <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> l&ouml;schen, <kbd>OK</kbd> speichern, <kbd>Back</kbd> abbrechen</td></tr>
+<tr><td>Statistik</td><td><kbd>0</kbd> oder <kbd>OK</kbd> zweimal: Tagesstrecke zur&uuml;cksetzen; Verlauf: <kbd>&uarr;</kbd>/<kbd>&darr;</kbd></td></tr>
+<tr><td>Tasten&uuml;bersicht</td><td><kbd>&darr;</kbd>/<kbd>P2</kbd>/<kbd>#</kbd> n&auml;chste Seite, <kbd>&uarr;</kbd>/<kbd>P1</kbd> vorherige, <kbd>Back</kbd>/<kbd>OK</kbd> beenden</td></tr></table></div>
+<p class="dim leg-de" style="margin:6px 4px"><i>Hinweis zur Men&uuml;referenz: Die Men&uuml;namen unten entsprechen den Bezeichnungen auf dem Funkger&auml;t.</i></p>
 __MENUREF__
-<div class="card man" id="ssidhelp"><h2>SSID and APRS symbol (Setup, step 4)</h2>
+<div class="card man leg-en" id="ssidhelp"><h2>SSID and APRS symbol (Setup, step 4)</h2>
 <p>The <b>SSID</b> is the number after your callsign (e.g. DC7LR-7). It tells other stations what kind of station you are, following the APRS SSID recommendations (aprs.org). For the UV-32, 7 suits a handheld / portable and 9 a car.</p>
 <table><tr><td><b>0</b></td><td>primary / fixed station</td></tr><tr><td><b>1</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>2</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>3</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>4</b></td><td>generic additional (digi, mobile, WX)</td></tr><tr><td><b>5</b></td><td>other networks (D-STAR, smartphones / apps)</td></tr><tr><td><b>6</b></td><td>special activity, satellites, camping, 6 m</td></tr><tr><td><b>7</b></td><td>handheld / portable</td></tr><tr><td><b>8</b></td><td>boats, RVs, second mobile</td></tr><tr><td><b>9</b></td><td>primary mobile</td></tr><tr><td><b>10</b></td><td>internet, iGates, Winlink, EchoLink</td></tr><tr><td><b>11</b></td><td>balloons, aircraft, spacecraft</td></tr><tr><td><b>12</b></td><td>one-way trackers, APRStt, telemetry</td></tr><tr><td><b>13</b></td><td>weather stations</td></tr><tr><td><b>14</b></td><td>truckers</td></tr><tr><td><b>15</b></td><td>generic additional</td></tr></table>
 <p><b>APRS symbol:</b> the radio offers 12 symbols, all from the primary table (/): Car, Van, Truck, Pickup, Motorcycle, Bicycle, Jogger, RV/Camper, Boat, Balloon, House, Portable. In step 4 each profile shows them as pictograms with their names; click one to choose it (or use the drop-down). The alternate table (\) is not offered by the radio.</p>
-<p class="dim">Symbol artwork: the aprs.fi symbol set by Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols); most symbols CC BY-SA 2.0.</p></div>
-<div class="card" id="manual"><h2>User manual</h2>
-<p class="dim">These pictures are drawn by the real firmware drawing code (compiled for the PC with a display emulator), so they show exactly what the radio shows.</p>
+<p class="dim">Symbol artwork: original CC0-1.0 graphics created for UV-Beacon32 (see assets/aprs-symbols/).</p></div>
+<div class="card man leg-de" id="ssidhelp-de"><h2>SSID und APRS-Symbol (Einstellungen, Schritt 4)</h2>
+<p>Die <b>SSID</b> ist die Zahl hinter deinem Rufzeichen (z. B. DC7LR-7). Sie zeigt anderen Stationen nach der APRS-Empfehlung (aprs.org), welche Art Station du betreibst. F&uuml;r das UV-32 passt 7 f&uuml;r Handfunkger&auml;t / Portabel und 9 f&uuml;r das Auto.</p>
+<table><tr><td><b>0</b></td><td>Haupt- / Feststation</td></tr><tr><td><b>1</b></td><td>Zusatzstation (Digi, Mobil, Wetter)</td></tr><tr><td><b>2</b></td><td>Zusatzstation (Digi, Mobil, Wetter)</td></tr><tr><td><b>3</b></td><td>Zusatzstation (Digi, Mobil, Wetter)</td></tr><tr><td><b>4</b></td><td>Zusatzstation (Digi, Mobil, Wetter)</td></tr><tr><td><b>5</b></td><td>Andere Netze (D-STAR, Smartphones / Apps)</td></tr><tr><td><b>6</b></td><td>Sonderaktivit&auml;t, Satelliten, Camping, 6 m</td></tr><tr><td><b>7</b></td><td>Handfunkger&auml;t / Portabel</td></tr><tr><td><b>8</b></td><td>Boote, Wohnmobile, Zweitfahrzeug</td></tr><tr><td><b>9</b></td><td>Haupt-Mobilstation (Auto)</td></tr><tr><td><b>10</b></td><td>Internet, iGates, Winlink, EchoLink</td></tr><tr><td><b>11</b></td><td>Ballons, Luft- und Raumfahrt</td></tr><tr><td><b>12</b></td><td>Einweg-Tracker, APRStt, Telemetrie</td></tr><tr><td><b>13</b></td><td>Wetterstationen</td></tr><tr><td><b>14</b></td><td>LKW</td></tr><tr><td><b>15</b></td><td>Allgemeine Zusatzstation</td></tr></table>
+<p><b>APRS-Symbol:</b> Das Ger&auml;t bietet 12 Symbole aus der Prim&auml;rtabelle (/): Auto, Transporter, LKW, Pickup, Motorrad, Fahrrad, Jogger, Wohnmobil, Boot, Ballon, Haus, Portabel. In Schritt 4 w&auml;hlst du sie pro Profil per Symbolkachel oder Auswahlfeld.</p>
+<p class="dim">Symbolgrafiken: eigene CC0-1.0-Grafiken f&uuml;r UV-Beacon32 (siehe assets/aprs-symbols/).</p></div>
+<div class="card" id="manual"><h2 data-i18n="man_title">User manual</h2>
+<p class="dim" data-i18n="man_desc">These pictures are drawn by the real firmware drawing code (compiled with a display emulator), so they show exactly what the radio shows.</p>
 __MANUAL__
 </div>
-<div class="card" id="symcard"><h2>APRS symbols</h2>
-<p class="dim">The 12 symbols you can choose on the radio (Menu &rarr; Identity &amp; Symbol &rarr; APRS symbol), shown with the official APRS pictograms: the aprs.fi symbol set by Heikki Hannikainen OH7LZB (<a href="https://github.com/hessu/aprs-symbols" target="_blank" rel="noopener">github.com/hessu/aprs-symbols</a>), the sample icons cited by <a href="https://how.aprs.works/aprs-symbols/" target="_blank" rel="noopener">how.aprs.works/aprs-symbols</a>. The radio draws the same artwork as 16&times;16 colour sprites (32&times;32 on the Tracker screen, your own symbol marks your position on the map).</p>
+<div class="card man faq" id="faq">
+<div class="faq-en">
+<h2>Frequently Asked Questions (FAQ)</h2>
+<dl>
+<dt>How do I back up my settings before a firmware update?</dt>
+<dd>Open the <b>Setup</b> tab on your laptop, tablet, or smartphone (Chrome or Edge with Web Bluetooth), connect to your radio, press <b>OK</b> on the radio, and click <b>Backup (.json)</b>. This works on both <b>v0.50.2</b> and <b>v0.52.0</b>. Updating from v0.50.2 to v0.52.0 also migrates your settings automatically on the radio, copying your previous SmartBeacon values into all 4 profiles. <b>Note:</b> Stored FM radio presets (1&ndash;4) live in a separate memory area and cannot be backed up via the web page &mdash; note them down if needed.</dd>
+<dt>Which transmit frequencies and band limits apply?</dt>
+<dd>UV-Beacon32 groups frequencies by <b>IARU Region 1 / 2 / 3</b> and checks regional 2 m / 70 cm band limits with a 10 kHz guard margin inside each band edge (R1: 144.010&ndash;145.990 / 430.010&ndash;439.990 MHz; R2: 144.010&ndash;147.990 / 420.010&ndash;449.990 MHz; R3: 144.010&ndash;147.990 / 430.010&ndash;439.990 MHz). <b>National band plans always take precedence!</b> In particular: in <b>Japan</b> (Region 3), the 2 m band ends at <b>146.000 MHz</b> (145.800&ndash;146.000 MHz is satellites only; APRS is 144.660 MHz). In <b>Region 2</b>, some countries restrict 420&ndash;430 MHz or 440&ndash;450 MHz. In <b>Argentina and Uruguay</b>, 144.390 MHz is the main APRS frequency and 144.930 MHz is kept as an additional 2 m channel.</dd>
+<dt>What does Position Ambiguity do?</dt>
+<dd>Per profile you can choose how coarsely your APRS position is sent: <b>Exact</b>, <b>~200 m</b> (1 digit), <b>~2 km</b> (2 digits), <b>~19 km</b> (3 digits), or <b>~111 km</b> (4 digits). From <b>~2 km</b> upward, altitude is also omitted so exact location cannot be inferred from elevation. <b>Emergency SOS always transmits your exact position and altitude</b> and ignores Privacy Zones.</dd>
+<dt>Why does the Bluetooth connection close or ask for OK again?</dt>
+<dd>For security, the radio shows an <b>OK / BACK</b> approval prompt for 30 s when a browser connects. Once approved, the page sends a keepalive every 7 s and the radio waits up to 90 s before closing an idle link, so briefly switching browser tabs on a laptop, tablet, or smartphone does not drop the session.</dd>
+<dt>USB programming cable (K1 / CH340) is not detected &mdash; what can I check?</dt>
+<dd>Use a <b>data-capable</b> USB K1/CH340 programming cable (not a charge-only USB adapter), plug it firmly into the K1 jack until it clicks, select <b>USB-SERIAL CH340</b> in Chrome/Edge on a computer or laptop, and power-cycle the radio without holding any keys. If no port appears, install the CH340 driver for your operating system or use <b>Bluetooth OTA</b> from a laptop, tablet, or smartphone instead.</dd>
+<dt>How do I test SOS safely?</dt>
+<dd><b>Never transmit an SOS packet on an antenna!</b> Always connect a <b>50 &Omega; dummy load</b> before testing SOS, or keep the callsign set to <code>N0CALL</code> (TX locked).</dd>
+<dt>How much flash is free for offline maps?</dt>
+<dd>All free flash after the firmware (up to 122,880 bytes total) is reserved for modular UBM3 offline maps (Germany overview or 1&ndash;4 German federal states). The Flash tab shows the exact remaining space before flashing.</dd>
+</dl>
+</div>
+<div class="faq-de">
+<h2>H&auml;ufige Fragen (FAQ)</h2>
+<dl>
+<dt>Wie sichere ich meine Einstellungen vor einem Firmware-Update?</dt>
+<dd>&Ouml;ffne den Reiter <b>Einstellungen</b> auf Laptop, Tablet oder Smartphone (Chrome oder Edge mit Web Bluetooth), verbinde dich mit dem Ger&auml;t, dr&uuml;cke am Ger&auml;t <b>OK</b> und klicke auf <b>Sicherung (.json)</b>. Das funktioniert sowohl mit <b>v0.50.2</b> als auch mit <b>v0.52.0</b>. Beim Update von v0.50.2 auf v0.52.0 bleiben deine Einstellungen au&szlig;erdem automatisch erhalten und deine bisherigen SmartBeacon-Werte werden in alle 4 Profile &uuml;bernommen. <b>Hinweis:</b> Gespeicherte UKW-Radiosender (1&ndash;4) liegen in einem eigenen Speicherbereich und werden nicht mitgesichert &mdash; bei Bedarf kurz notieren.</dd>
+<dt>Welche Sendefrequenzen und Bandgrenzen gelten?</dt>
+<dd>UV-Beacon32 ordnet Frequenzen nach <b>IARU-Region 1 / 2 / 3</b> und pr&uuml;ft die regionalen 2-m-/70-cm-Bandgrenzen mit 10 kHz Schutzabstand zu den Bandenden (R1: 144,010&ndash;145,990 / 430,010&ndash;439,990 MHz; R2: 144,010&ndash;147,990 / 420,010&ndash;449,990 MHz; R3: 144,010&ndash;147,990 / 430,010&ndash;439,990 MHz). <b>Nationale Bandpl&auml;ne und Landesvorschriften haben immer Vorrang!</b> Insbesondere gilt: In <b>Japan</b> (Region 3) endet das 2-m-Band bereits bei <b>146,000 MHz</b> (145,800&ndash;146,000 MHz nur f&uuml;r Satelliten; APRS liegt auf 144,660 MHz). In <b>Region 2</b> schr&auml;nken manche L&auml;nder 420&ndash;430 MHz oder 440&ndash;450 MHz ein. In <b>Argentinien und Uruguay</b> ist 144,390 MHz die Hauptfrequenz; 144,930 MHz bleibt als weiterer 2-m-Kanal erhalten.</dd>
+<dt>Was bewirkt die Positionsgenauigkeit (Ambiguity)?</dt>
+<dd>Je Profil l&auml;sst sich einstellen, wie grob deine APRS-Position gesendet wird: <b>Genau</b>, <b>~200 m</b> (1 Stelle), <b>~2 km</b> (2 Stellen), <b>~19 km</b> (3 Stellen) oder <b>~111 km</b> (4 Stellen). Ab <b>~2 km</b> wird zus&auml;tzlich die H&ouml;he weggelassen, damit man den genauen Standort nicht &uuml;ber die H&ouml;he eingrenzen kann. <b>Notruf-SOS sendet immer genau und mit H&ouml;he</b> und ignoriert Schutzzonen.</dd>
+<dt>Warum fragt Bluetooth erneut nach OK oder trennt die Verbindung?</dt>
+<dd>Zur Sicherheit zeigt das Ger&auml;t bei einer neuen Verbindung 30 s lang die Freigabe-Abfrage (<b>OK / BACK</b>). Nach der Freigabe h&auml;lt die Webseite die Verbindung alle 7 s aktiv, und das Ger&auml;t wartet bis zu 90 s ohne Antwort &mdash; ein kurzer Tab-Wechsel auf Laptop, Tablet oder Smartphone trennt die Verbindung also nicht sofort.</dd>
+<dt>Das USB-Programmierkabel (K1 / CH340) wird nicht erkannt &mdash; woran kann es liegen?</dt>
+<dd>Pr&uuml;fe, dass es ein echtes <b>Datenkabel</b> (K1 / CH340) ist, stecke den K1-Stecker fest bis zum Einrasten ein, w&auml;hle in Chrome/Edge am Computer oder Laptop den Port <b>USB-SERIAL CH340</b> und schalte das Ger&auml;t ohne gedr&uuml;ckte Tasten kurz aus und wieder ein. Erscheint kein Port, pr&uuml;fe den CH340-Treiber deines Betriebssystems oder nutze stattdessen <b>Bluetooth-OTA</b> &uuml;ber Laptop, Tablet oder Smartphone.</dd>
+<dt>Wie teste ich SOS sicher?</dt>
+<dd><b>Niemals ein SOS-Paket &uuml;ber eine Antenne aussenden!</b> F&uuml;r jeden SOS-Test zwingend eine <b>50-&Omega;-Kunstantenne (Dummy Load)</b> anschlie&szlig;en oder das Rufzeichen auf <code>N0CALL</code> lassen (Sendesperre).</dd>
+<dt>Wie viel Speicher bleibt f&uuml;r Offline-Karten frei?</dt>
+<dd>Der gesamte freie Flash hinter der Firmware (bis 122.880 Bytes gesamt) ist f&uuml;r modulare UBM3-Offline-Karten reserviert (Deutschland-&Uuml;bersicht oder 1&ndash;4 Bundesl&auml;nder). Der Reiter Flashen zeigt vorab genau an, wie viel Platz frei ist.</dd>
+</dl>
+</div>
+</div>
+<div class="card" id="symcard"><h2 data-i18n="sym_title">APRS symbols</h2>
+<p class="dim" data-i18n="sym_desc">The 12 symbols you can choose on the radio (Menu &rarr; PROFILE &amp; RADIO &rarr; APRS symbol), using original CC0-1.0 pictograms created specifically for UV-Beacon32. The radio draws the same artwork as 16&times;16 colour sprites (16&times;16 on the Tracker screen, and your own symbol marks your position on the map).</p>
 <div class="grid" id="symgrid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">__SYMS__</div>
-<p class="dim" style="font-size:.85em">Symbol artwork &copy; OH7LZB and the original APRS symbol designers (G4IDE, KH4G, WA8LMF); most symbols CC BY-SA 2.0 &mdash; see assets/aprs-symbols/ in the source.</p></div>
+<p class="dim" style="font-size:.85em" data-i18n="sym_attr">Symbol artwork: original graphics created for UV-Beacon32, dedicated to the public domain under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0-1.0</a> &mdash; see assets/aprs-symbols/ in the source.</p></div>
 </section>
-<details class="card" id="logcard"><summary><h2 style="display:inline">Log</h2></summary><div id="log"></div></details>
-<p class="dim">UV-Beacon32 &copy; 2026 Alexander Hafner, DC7LR &middot; GPL-3.0 &middot; Hardware drivers, flash format and update protocol: <a href="https://wavexradio.com">WaveX</a> (GPL-3.0). Source &amp; README in this repository.<br>Map data: &copy; GeoBasis-DE / BKG (2026) dl-de/by-2-0 (VG2500, DLM1000), simplified for UV-Beacon32.</p>
+<details class="card" id="logcard"><summary><h2 style="display:inline" data-i18n="log_title">Log</h2></summary><div id="log"></div></details>
+<div class="card man" id="privacy" style="display:none">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+<h2 style="margin:0" data-i18n="priv_title">Privacy</h2>
+<button type="button" id="btnPrivClose" data-i18n="priv_close">Close</button>
+</div>
+<div class="leg-en">
+<p><b>Controller:</b> Alexander Hafner, DC7LR<br><b>Contact:</b> <a href="mailto:dc7lr@dc7lr.de">dc7lr@dc7lr.de</a></p>
+<p><b>In short:</b> This page uses no cookies, no analytics and no advertising. Settings, tracks and images move directly between your browser and your radio. The page does not send them to the internet.</p>
+<p><b>Visiting the page:</b> The page is hosted on GitHub Pages. GitHub logs your IP address for security purposes when you visit, and data may be transferred to the USA. I cannot see these logs. The legal basis is Art. 6(1)(f) GDPR; my interest is to offer the page safely and reliably. GitHub decides how long it keeps the data: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub privacy statement</a>. GitHub is certified under the EU-U.S. Data Privacy Framework. If you open the page as a saved file, this request does not happen.</p>
+<p><b>Stored in your browser:</b> only the language of the page and of the firmware (<code>ub_ui_lang</code>, <code>ub_lang</code>). This is needed for the setting you chose (Section 25(2) no. 2 of the German TDDDG). You can delete both in your browser.</p>
+<p><b>Connection to the radio:</b> The page uses USB and Bluetooth only after you select the device in your browser. Callsign, privacy zones, tracks and boot image are processed only on your device. After a Bluetooth connection, the page sends your computer's clock time to the radio. You can switch this off.</p>
+<p><b>Location:</b> The page asks for your location only if you click "Sync time &amp; location" and agree in your browser. It is sent only to your radio. You can also type in a position, which is used if the browser provides no location. Your browser may use its own location service to find it, and that service's rules apply.</p>
+<p><b>Files:</b> If you back up your settings or download a track, your browser saves a file on your computer. The backup is not encrypted and contains your callsign and privacy zones, and a track shows where you have been. Think before you share such files. Files you select on the page are read only in your browser.</p>
+<p><b>Links:</b> If you follow a link to another site, that site's rules apply.</p>
+<p><b>Transmitting with the radio:</b> APRS beacons are public. Others can receive your callsign, position and comment and publish them on the internet, for example on aprs.fi. I have no control over this. Privacy zones help, but SOS transmits there too.</p>
+<p><b>Your rights:</b> You can request access, correction, deletion and restriction of processing, and you can complain to a data protection authority. <strong>You can object, on grounds relating to your particular situation, to processing based on Art. 6(1)(f) GDPR.</strong></p>
+<p class="dim">Last updated: 2026-12-30</p>
+</div>
+<div class="leg-de">
+<p><b>Verantwortlich:</b> Alexander Hafner, DC7LR<br><b>Kontakt:</b> <a href="mailto:dc7lr@dc7lr.de">dc7lr@dc7lr.de</a></p>
+<p><b>Kurz gesagt:</b> Diese Seite nutzt keine Cookies, keine Statistik und keine Werbung. Einstellungen, Tracks und Bilder gehen direkt zwischen deinem Browser und deinem Funkger&auml;t hin und her. Die Seite schickt sie nicht ins Internet.</p>
+<p><b>Aufruf der Seite:</b> Die Seite liegt bei GitHub Pages. GitHub speichert beim Aufruf deine IP-Adresse aus Sicherheitsgr&uuml;nden, dabei k&ouml;nnen Daten in die USA gelangen. Ich sehe diese Protokolle nicht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, mein Interesse ist, die Seite sicher und zuverl&auml;ssig anzubieten. Wie lange GitHub die Daten speichert, legt GitHub fest: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerkl&auml;rung von GitHub</a>. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert. &Ouml;ffnest du die Seite als gespeicherte Datei, entf&auml;llt dieser Aufruf.</p>
+<p><b>Im Browser gespeichert:</b> nur die Sprache der Seite und der Firmware (<code>ub_ui_lang</code>, <code>ub_lang</code>). Das ist f&uuml;r die gew&auml;hlte Einstellung n&ouml;tig (&sect; 25 Abs. 2 Nr. 2 TDDDG). Du kannst beides in deinem Browser l&ouml;schen.</p>
+<p><b>Verbindung zum Funkger&auml;t:</b> USB und Bluetooth nutzt die Seite erst, wenn du das Ger&auml;t im Browser ausw&auml;hlst. Rufzeichen, Privatzonen, Tracks und Startbild werden nur auf deinem Ger&auml;t verarbeitet. Nach dem Verbinden per Bluetooth &uuml;bertr&auml;gt die Seite die Uhrzeit deines Computers an das Funkger&auml;t. Das kannst du abschalten.</p>
+<p><b>Standort:</b> Den Standort fragt die Seite nur ab, wenn du auf &bdquo;Zeit &amp; Standort senden&ldquo; klickst und im Browser zustimmst. Er geht nur an dein Funkger&auml;t. Du kannst auch eine Position von Hand eintragen, sie wird genommen, wenn der Browser keinen Standort liefert. Zur Bestimmung kann dein Browser einen eigenen Ortungsdienst nutzen, daf&uuml;r gelten dessen Regeln.</p>
+<p><b>Dateien:</b> Sicherst du deine Einstellungen oder l&auml;dst du einen Track herunter, legt dein Browser eine Datei auf deinem Computer ab. Die Sicherung ist unverschl&uuml;sselt und enth&auml;lt Rufzeichen und Privatzonen, ein Track zeigt deine Wege. Gib solche Dateien nur bewusst weiter. Dateien, die du auf der Seite ausw&auml;hlst, werden nur in deinem Browser gelesen.</p>
+<p><b>Links:</b> Klickst du auf einen Link zu einer anderen Seite, gelten deren Regeln.</p>
+<p><b>Senden mit dem Funkger&auml;t:</b> APRS-Baken sind &ouml;ffentlich. Rufzeichen, Position und Kommentar k&ouml;nnen andere empfangen und im Internet ver&ouml;ffentlichen, zum Beispiel auf aprs.fi. Darauf habe ich keinen Einfluss. Privatzonen helfen, SOS sendet aber auch dort.</p>
+<p><b>Deine Rechte:</b> Du kannst Auskunft, Berichtigung, L&ouml;schung und Einschr&auml;nkung der Verarbeitung verlangen und dich bei einer Datenschutzaufsicht beschweren. <strong>Der Verarbeitung auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO kannst du aus Gr&uuml;nden deiner besonderen Situation widersprechen.</strong></p>
+<p class="dim">Stand: 30.12.2026</p>
+</div>
+</div>
+<p class="dim leg-en">UV-Beacon32 &copy; 2026 Alexander Hafner, DC7LR &middot; GPL-3.0 &middot; Hardware drivers, flash format and update protocol: <a href="https://wavexradio.com" target="_blank" rel="noopener">WaveX</a> (GPL-3.0). <a href="https://github.com/DC7LR/UV-Beacon32/tree/v0.52.3" target="_blank" rel="noopener">Corresponding source &amp; README (v0.52.3)</a>. &middot; <a href="#privacy" id="privLink" class="privLink">Privacy</a><br>Map data: &copy; GeoBasis-DE / <a href="https://www.bkg.bund.de/" target="_blank" rel="noopener">BKG</a> (2026) <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a> (<a href="https://gdz.bkg.bund.de/index.php/default/verwaltungsgebiete-1-2-500-000-stand-31-12-vg2500-12-31.html" target="_blank" rel="noopener">VG2500</a>, <a href="https://gdz.bkg.bund.de/index.php/default/digitales-landschaftsmodell-1-1-000-000-ebenen-dlm1000-ebenen.html" target="_blank" rel="noopener">DLM1000</a>), simplified for UV-Beacon32.</p>
+<p class="dim leg-de">UV-Beacon32 &copy; 2026 Alexander Hafner, DC7LR &middot; GPL-3.0 &middot; Hardware-Treiber, Flash-Format und Update-Protokoll: <a href="https://wavexradio.com" target="_blank" rel="noopener">WaveX</a> (GPL-3.0). <a href="https://github.com/DC7LR/UV-Beacon32/tree/v0.52.3" target="_blank" rel="noopener">Zugeh&ouml;riger Quelltext &amp; README (v0.52.3)</a>. &middot; <a href="#privacy" class="privLink">Datenschutz</a><br>Kartendaten: &copy; GeoBasis-DE / <a href="https://www.bkg.bund.de/" target="_blank" rel="noopener">BKG</a> (2026) <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a> (<a href="https://gdz.bkg.bund.de/index.php/default/verwaltungsgebiete-1-2-500-000-stand-31-12-vg2500-12-31.html" target="_blank" rel="noopener">VG2500</a>, <a href="https://gdz.bkg.bund.de/index.php/default/digitales-landschaftsmodell-1-1-000-000-ebenen-dlm1000-ebenen.html" target="_blank" rel="noopener">DLM1000</a>), vereinfacht f&uuml;r UV-Beacon32.</p>
+<details class="card"><summary>GPL-3.0 – License / Lizenz</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">__GPL_LICENSE__</pre><p><a href="https://github.com/DC7LR/UV-Beacon32/tree/v0.52.3/THIRD-PARTY.md">Third-party notices / Hinweise zu Drittinhalten</a></p></details>
 </main>
 <script>
 "use strict";
-const FW = { b64: "__B64__", len: __LEN__, crc: __CRC__ };
+const FW_VARIANTS = { en: { b64: "__B64__", len: __LEN__, crc: __CRC__ }, de: { b64: "__B64_DE__", len: __LEN_DE__, crc: __CRC_DE__ } };
+let fwLang = "en";
+const FW = { get b64() { return FW_VARIANTS[fwLang].b64; }, get len() { return FW_VARIANTS[fwLang].len; }, get crc() { return FW_VARIANTS[fwLang].crc; } };
 const MAPS = __MAPS__;
 const FLASH_MAX = 122880, MAP_PAGE = 2048;
 const BAUD = 115200, PKG = 1024, MAX_BLOCKS = 120;
@@ -249,16 +544,23 @@ function mapUpdate() {
   $("states").style.opacity = mode === "states" ? 1 : 0.4;
   document.querySelectorAll("#states input").forEach(e => { e.disabled = mode !== "states"; });
   const kb = n => (n / 1024).toFixed(1) + " KB";
-  $("mappreview").innerHTML = "Firmware " + kb(pv.fw) + " (map area from " + kb(pv.region) + ") &middot; Map " + kb(pv.mapBytes) +
-    (pv.tier ? " &middot; Tier " + pv.tier : mode === "de" ? " &middot; Overview" : "") + " &middot; Remaining flash " + kb(Math.max(0, pv.remaining)) + " (" + pv.pct + " %)";
+  const isDe = uiLang === "de";
+  $("mappreview").innerHTML = "Firmware " + kb(pv.fw) + (isDe ? " (Kartenbereich ab " : " (map area from ") + kb(pv.region) + ") &middot; " + (isDe ? "Karte " : "Map ") + kb(pv.mapBytes) +
+    (pv.tier ? (isDe ? " &middot; Stufe " : " &middot; Tier ") + pv.tier : mode === "de" ? (isDe ? " &middot; &Uuml;bersicht" : " &middot; Overview") : "") + (isDe ? " &middot; Freier Flash " : " &middot; Remaining flash ") + kb(Math.max(0, pv.remaining)) + " (" + pv.pct + " %)";
   $("mapbar").style.width = Math.min(100, 100 * pv.total / FLASH_MAX) + "%"; $("mapbar").style.background = pv.ok ? "#3a7" : "#c33";
-  if (!pv.ok) { $("mapmsg").style.display = ""; $("mapmsg").textContent = mode === "states" && !codes.length ? "Pick 1 to 4 Bundeslaender (or choose No Map)." : "Too big for the radio's 122,880 bytes - flashing disabled."; }
+  if (!pv.ok) { $("mapmsg").style.display = ""; $("mapmsg").textContent = mode === "states" && !codes.length ? (isDe ? "1 bis 4 Bundesländer wählen (oder Keine Karte)." : "Pick 1 to 4 federal states (or choose No Map).") : (isDe ? "Zu groß für die 122.880 Bytes des Geräts — Flashen gesperrt." : "Too big for the radio's 122,880 bytes - flashing disabled."); }
   else $("mapmsg").style.display = "none";
   document.querySelectorAll("#mapthumbs .thumb").forEach(d => d.classList.toggle("on", mode === "de" ? d.dataset.code === "de" || !MAPS.packs.find(p => p.code === d.dataset.code && p.tier) : mode === "states" && codes.includes(d.dataset.code)));
-  $("btnFlash").disabled = $("btnBin").disabled = !pv.ok; return pv; }
+  const ag = agreedAll(), hasSer = typeof navigator !== "undefined" && ("serial" in navigator);
+  $("btnBin").disabled = !pv.ok || !ag;
+  $("btnFlash").disabled = !pv.ok || !ag || !hasSer;
+  if ($("btnBleFlash")) $("btnBleFlash").disabled = !ble || !ag;
+  if ($("binhint")) $("binhint").style.display = ag ? "none" : "";
+  return pv; }
+function agreedAll() { return !!($("agree1") && $("agree1").checked && $("agree2") && $("agree2").checked && $("agree3") && $("agree3").checked); }
 function mapImage() { const pv = mapUpdate(); if (!pv.ok) throw new Error("map selection does not fit"); return buildImage(image(), pv.packs); }
 async function flash() {
-  if (!$("agree").checked) { $("st").textContent = "Tick the box first."; return; }
+  if (!agreedAll()) { $("st").textContent = tr("ble_tick_step1"); return; }
   const img = mapImage(); let port; try { port = await navigator.serial.requestPort(); } catch (e) { return; }
   const link = new Link(port); await link.open(); $("btnFlash").disabled = true;
   try {
@@ -278,7 +580,7 @@ async function flash() {
     await cmd(link, 0x45, 0, [], 700, 1);
     $("st").innerHTML = '<span class="ok">Done! UV-Beacon32 is starting. Set your callsign in Menu &rarr; Callsign.</span>'; log("flashed " + n + " blocks");
   } catch (e) { $("st").innerHTML = '<span class="bad">' + e.message + "</span>"; log("error: " + e.message); }
-  finally { await link.close(); $("btnFlash").disabled = false; }
+  finally { await link.close(); mapUpdate(); }
 }
 /* ---- GPX companion: the radio's read-only link, WaveX frame format 5A A5 cmd addr3 len2 data crc ---- */
 function lkFrame(c, addr, data) { const body = [c.charCodeAt(0), (addr >> 16) & 255, (addr >> 8) & 255, addr & 255, (data.length >> 8) & 255, data.length & 255, ...data]; const k = crc16(body); return Uint8Array.from([0x5A, 0xA5, ...body, k >> 8, k & 255]); }
@@ -304,7 +606,7 @@ async function gpxFetch(link, prog = () => {}, chunk = 256) {   /* headers, then
     for (let o = 0; o < 4096; o += 256) { const d = chunk >= 256 ? await lkRead(link, base + o, 256) : await lkReadBig(link, base + o, 256, chunk, st); buf.set(d, o); if (d[d.length - 16] === 0xFF && o > 0 && d.every(x => x === 0xFF)) break; }
     pts = pts.concat(parseSector(buf)); prog(0.2 + 0.8 * (i + 1) / heads.length, pts.length); }
   return pts; }
-const GPX_BASE = 0x180000, GPX_SECT = 120, GPX_PER = 255;   /* v0.42: 120 sectors, 0x1F8000.. holds extras + route */
+const GPX_BASE = 0x180000, GPX_SECT = 87, GPX_PER = 255;   /* v0.42: 120 sectors, 0x1F8000.. holds extras + route */
 function fmtCoord(u) { const neg = u < 0, a = Math.abs(u); let deg = Math.floor(a / 600000), frac = Math.floor(((a % 600000) * 1000000 + 300000) / 600000); if (frac >= 1000000) { deg++; frac -= 1000000; }
   return (neg ? "-" : "") + deg + "." + String(frac).padStart(6, "0"); }
 function gpxPoint(p) { const d = new Date(p.utc * 1000), z = (v, n) => String(v).padStart(n, "0");
@@ -376,14 +678,21 @@ async function lkReply(link, n, ms) { const end = performance.now() + ms;
     if (b[0] === 0x06) { const d = n ? await link.read(n, Math.max(300, end - performance.now())) : new Uint8Array(0); return d.length === n ? { ok: true, data: d } : { ok: false, why: "short" }; }
     if (b[0] === 0x15) { const w = await link.read(1, 200); return { ok: false, nak: true, why: w.length ? String.fromCharCode(w[0]) : "?" }; } } }
 /* config v3 record (340 bytes, ub_core.h UbSettings), read in CRC-checked chunks: C <offset> <length> */
-const CFG_LEN = 340;
-async function cfgReadBytes(link, total = CFG_LEN, chunk = CFG_CHUNK) { const out = new Uint8Array(total);
+const CFG_LEN = 340, CFG_LEN_V4 = 460, CFG_LEN_V5 = 488;
+function cfgLenForVer(v) { return v >= 5 ? CFG_LEN_V5 : v === 4 ? CFG_LEN_V4 : CFG_LEN; }
+async function cfgReadBytes(link, total = CFG_LEN, chunk = CFG_CHUNK, start = 0) { const out = new Uint8Array(total);
   for (let o = 0; o < total; o += chunk) { const n = Math.min(chunk, total - o); let got = null;
-    for (let t = 0; t < 4 && !got; t++) { link.take(); await link.write(lkFrame("C", o, [n >> 8, n & 255])); const r = await lkReply(link, n + 2, 2500);
+    for (let t = 0; t < 4 && !got; t++) { link.take(); await link.write(lkFrame("C", start + o, [n >> 8, n & 255])); const r = await lkReply(link, n + 2, 2500);
       if (r.ok && crc16(r.data.subarray(0, n)) === ((r.data[n] << 8) | r.data[n + 1])) got = r.data.subarray(0, n);
       else if (r.nak && r.why === "A") throw new Error("the radio refused the chunked read: flash UV-Beacon32 v__VER__ first"); }
-    if (!got) throw new Error("no answer at settings byte " + o + " (radio in range? Bluetooth BLE still On?)"); out.set(got, o); }
+    if (!got) throw new Error("no answer at settings byte " + (start + o) + " (radio in range? Bluetooth BLE still On?)"); out.set(got, o); }
   return out; }
+async function cfgReadAllBytes(link, chunk = CFG_CHUNK) {
+  const head = await cfgReadBytes(link, CFG_LEN, chunk, 0);
+  const total = cfgLenForVer(head[287]);
+  if (total <= CFG_LEN) return head;
+  const tail = await cfgReadBytes(link, total - CFG_LEN, chunk, CFG_LEN);
+  const all = new Uint8Array(total); all.set(head, 0); all.set(tail, CFG_LEN); return all; }
 
 /* ---- v0.42: Maidenhead 4-10 chars, extras record (target + packet format), GPX route upload ---- */
 function latLonGrid(lat, lon) {   /* v0.45: 10-character locator, same as the firmware's ub_to_grid10 */
@@ -416,142 +725,462 @@ async function routeUpload(link, b, prog) { if (!(await lkAck(link, lkFrame("E",
 const SYMS = ["/>", "/v", "/u", "/k", "/<", "/b", "/[", "/R", "/s", "/O", "/-", "/;"];
 /* SSID meanings: the APRS SSID recommendations (aprs.org), shortened */
 const SYM_NM = ["Car", "Van", "Truck", "Pickup", "Motorcycle", "Bicycle", "Jogger", "RV/Camper", "Boat", "Balloon", "House", "Portable"];
+/* SSID names as the radio lists them (firmware ssid_nm) */
+const SSID_EN = ["Primary", "Additional", "Additional", "Additional", "Bike", "Other/App", "Satellite", "Handheld", "Boat", "Mobile", "IGate", "Balloon", "Tracker", "Weather", "Truck", "Additional"];
+const SSID_DE = ["Basis", "Zusatz", "Zusatz", "Zusatz", "Fahrrad", "Sonst./App", "Satellit", "Handfunk", "Boot", "Mobil/Auto", "IGate", "Ballon", "Tracker", "Wetter", "LKW", "Zusatz"];
 const SSID_HELP = ["primary / fixed station", "generic additional (digi, mobile, WX)", "generic additional (digi, mobile, WX)", "generic additional (digi, mobile, WX)", "generic additional (digi, mobile, WX)",
   "other networks (D-STAR, smartphones / apps)", "special activity, satellites, camping, 6 m", "handheld / portable", "boats, RVs, second mobile", "primary mobile",
   "internet, iGates, Winlink, EchoLink", "balloons, aircraft, spacecraft", "one-way trackers, APRStt, telemetry", "weather stations", "truckers", "generic additional"];
-function parseCfg(b) { if (b.length !== CFG_LEN) return null; const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), str = (o, n) => { let s = ""; for (let i = o; i < o + n && b[i]; i++) s += String.fromCharCode(b[i]); return s; };
-  const prof = b[8] & 3, P = k => { const o = 36 + k * 50; return { name: str(o, 8), sym: String.fromCharCode(b[o + 8], b[o + 9]), ssid: b[o + 10], radius: b[o + 11], power: b[o + 12], comment: str(o + 14, 36) }; };
+const REG_FREQ = [   /* frequency names as the radio shows them (firmware rf_nm, same in EN and DE) */
+  [[0, "144.800"], [1, "432.500"], [2, "Custom"]],
+  [[0, "144.390"], [1, "144.930 AR/UY"], [2, "145.570 BR"], [3, "Custom"]],
+  [[0, "144.390 SEA"], [1, "144.575 NZ"], [2, "144.640 CN"], [3, "144.660 JP"], [4, "145.175 AU"], [5, "431.040 JP"], [6, "439.100 AU"], [7, "Custom"]]
+];
+const SB_DEFAULTS = [
+  { radius: 4, miniv: 0, stand: 2, cdeg: 30, ckmh: 15, cmins: 15 },
+  { radius: 4, miniv: 1, stand: 2, cdeg: 30, ckmh: 10, cmins: 20 },
+  { radius: 3, miniv: 2, stand: 2, cdeg: 60, ckmh: 3,  cmins: 30 },
+  { radius: 4, miniv: 2, stand: 2, cdeg: 0,  ckmh: 15, cmins: 15 }
+];
+function txBandOk(f, reg) {
+  const vh = reg === 0 ? 14600000 : 14800000, ul = reg === 1 ? 42000000 : 43000000, uh = reg === 1 ? 45000000 : 44000000;
+  return (f >= 14401000 && f <= vh - 1000) || (f >= ul + 1000 && f <= uh - 1000);
+}
+function qsyBandOk(f) { return (f >= 14400000 && f <= 14800000) || (f >= 42000000 && f <= 45000000); }
+function legacyFreqToReg(fi, customF) {
+  if (fi === 0) return { region: 0, freqR: 0 };
+  if (fi === 1) return { region: 0, freqR: 1 };
+  if (fi === 2) return { region: 1, freqR: 0 };
+  if (fi === 3) return { region: 2, freqR: 2 };
+  if (fi === 4) return { region: 2, freqR: 3 };
+  if (!txBandOk(customF, 0) && txBandOk(customF, 1)) return { region: 1, freqR: 3 };
+  return { region: 0, freqR: 2 };
+}
+const REG_FREQ_10HZ = [
+  [14480000, 43250000, 0],
+  [14439000, 14493000, 14557000, 0],
+  [14439000, 14457500, 14464000, 14466000, 14517500, 43104000, 43910000, 0]
+];
+function regFreqVal(region, freqR, customF) {
+  const row = REG_FREQ_10HZ[region < 3 ? region : 0];
+  return (freqR >= 0 && freqR + 1 < row.length) ? row[freqR] : customF;
+}
+function regFreqToLegacy(region, freqR) {
+  if (region === 0) return freqR === 0 ? 0 : freqR === 1 ? 1 : 5;
+  if (region === 1) return freqR === 0 ? 2 : 5;
+  if (region === 2) return freqR === 2 ? 3 : freqR === 3 ? 4 : 5;
+  return 5;
+}
+function parseCfg(b) { if (b.length !== CFG_LEN && b.length !== CFG_LEN_V4 && b.length !== CFG_LEN_V5) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), str = (o, n) => { let s = ""; for (let i = o; i < o + n && b[i]; i++) s += String.fromCharCode(b[i]); return s; };
+  const cfgVer = b[287] >= 5 ? 5 : b[287] === 4 ? 4 : 3, hasV4 = b.length >= CFG_LEN_V4, hasV5 = b.length >= CFG_LEN_V5;
+  const prof = b[8] & 3, customF = dv.getUint32(32, true);
+  const P = k => { const o = 36 + k * 50;
+    return { name: profileNameDecode(str(o, 8)), sym: String.fromCharCode(b[o + 8], b[o + 9]), ssid: b[o + 10], radius: b[o + 11], power: b[o + 12], comment: str(o + 14, 36),
+      miniv: hasV5 ? b[460 + k] : b[14], stand: hasV5 ? b[464 + k] : b[15], cdeg: hasV5 ? b[468 + k] : b[16],
+      ckmh: hasV5 ? b[472 + k] : b[17], cmins: hasV5 ? (b[476 + k] || 8) : 8, ambig: hasV5 ? (b[480 + k] <= 4 ? b[480 + k] : 0) : 0 }; };
   const Z = k => { const o = k < 2 ? 236 + k * 12 : 288 + (k - 2) * 12; return { lat: dv.getInt32(o, true), lon: dv.getInt32(o + 4, true), radius: b[o + 8], set: b[o + 9], name: k < 2 ? ["Home", "Work"][k] : str(312 + (k - 2) * 13, 13) }; };
-  const c = { call: str(0, 8), prof, freq: b[9], path: b[10], telCse: b[11], telAlt: b[12], batt: b[13], miniv: b[14], stand: b[15], cdeg: b[16], ckmh: b[17], csma: b[18], txd: b[19],
-    theme: b[20], disp: b[21], bright: b[22], h12: b[23], tz: dv.getInt8(24), imperial: b[25], lowb: b[26], eco: b[27], gpx: b[28], keylock: b[29], customF: dv.getUint32(32, true),
-    compass: b[286], auto: b[338], profiles: [0, 1, 2, 3].map(P), zones: [0, 1, 2, 3].map(Z) };
-  const a = c.profiles[prof]; Object.assign(c, { ssid: a.ssid, sym: a.sym, power: a.power, comment: a.comment, z3: c.zones[2].name, z4: c.zones[3].name });   /* v0.4 names */
+  const v4 = hasV4 ? {
+    ledOff: b[340], geoidOff: dv.getInt8(341), geoidMode: b[342], bootS: b[343], dimS: b[344],
+    bcnMode: b[345], fixedIv: b[346], propPath: b[347], timeslot: b[348], miceMsg: b[349],
+    telemIv: b[350], zoneBcn: b[351], side1: b[352], side2: b[353], qsyOn: b[354],
+    qsyTone: b[355], qsyOff: b[356], rotN: b[357], ecoKeyRst: b[358],
+    qsyFreq: dv.getUint32(360, true),
+    statusTxt: str(364, 28), objName: str(392, 10), rot1: str(402, 28), rot2: str(430, 28)
+  } : null;
+  const regMap = hasV5 ? { region: b[484] < 3 ? b[484] : 0, freqR: b[485] } : legacyFreqToReg(b[9], customF);
+  const profiles = [0, 1, 2, 3].map(P), a = profiles[prof];
+  const c = { cfgVer, cfgLen: b.length, call: str(0, 8), prof, freq: b[9], region: regMap.region, freqR: regMap.freqR, path: b[10], telCse: b[11], telAlt: b[12], batt: b[13],
+    miniv: a.miniv, stand: a.stand, cdeg: a.cdeg, ckmh: a.ckmh, csma: b[18], txd: b[19],
+    theme: b[20], disp: b[21], bright: b[22], h12: b[23], tz: dv.getInt8(24), imperial: b[25], lowb: b[26], eco: b[27], gpx: b[28], keylock: b[29], customF,
+    compass: b[286], auto: b[338], profiles, zones: [0, 1, 2, 3].map(Z), v4 };
+  Object.assign(c, { ssid: a.ssid, sym: a.sym, power: a.power, comment: a.comment, z3: c.zones[2].name, z4: c.zones[3].name });   /* v0.4 names */
   return c; }
 const BS = { CALL: 1, SSID: 2, FREQ: 3, CFREQ: 4, AUTOB: 5, SYM: 6, PROF: 7, UNITS: 8, THEME: 9, PATH: 10, POWER: 11, COMMENT: 12, ZONE: 13, ZNAME: 14,
   PNAME: 15, BATT: 16, TELCSE: 17, TELALT: 18, RADIUS: 19, MINIV: 20, STAND: 21, CDEG: 22, CKMH: 23, CSMA: 24, TXD: 25, COMPASS: 26, DISP: 27, BRIGHT: 28, TZ: 29, H12: 30,
-  LOWB: 31, ECO: 32, GPX: 33, KEYLOCK: 34, TARGET: 35, PKTF: 36 };
-const txt = s => Array.from(s, ch => ch.charCodeAt(0) & 0x7F);
+  LOWB: 31, ECO: 32, GPX: 33, KEYLOCK: 34, TARGET: 35, PKTF: 36,
+  LED: 37, GEOID_MODE: 38, GEOID_OFF: 39, BOOT_S: 40, DIM_S: 41, BCN_MODE: 42, FIXED_IV: 43, PROP_PATH: 44, TIMESLOT: 45, MICE_MSG: 46, TELEM_IV: 47, ZONE_BCN: 48, SIDE1: 49, SIDE2: 50,
+  QSY_ON: 51, QSY_FREQ: 52, QSY_TONE: 53, QSY_OFF: 54, STATUS_TXT: 55, OBJ_NAME: 56, ROT1: 57, ROT2: 58, ROT_N: 59,
+  CMINS: 60, AMBIG: 61, REGION: 62, FREQR: 63, SB_DEF: 64 };
+// Do not truncate arbitrary Unicode to unrelated ASCII. Invalid bytes are rejected by the radio.
+const profileLetters = "äöüÄÖÜß";
+const profileNameDecode = s => String(s).replace(/[\x80-\x86]/g, ch => profileLetters[ch.charCodeAt(0) - 0x80]);
+const txt = s => Array.from(String(s), ch => { const n = ch.charCodeAt(0); return n >= 32 && n <= 126 ? n : 0; });
+const profileNameEncode = s => Array.from(profileNameDecode(s), ch => { const k = profileLetters.indexOf(ch); return k >= 0 ? 0x80 + k : txt(ch)[0]; });
 /* the Remote Control tree: the radio's 6 Menu groups; every field of the config record has a place and a BLE setter */
-const OFFON = [[0, "Off"], [1, "On"]], rng = (a, b, st, f) => { const o = []; for (let v = a; v <= b; v += st) o.push([v, f(v)]); return o; };
+const OFFON = [[0, "Off"], [1, "On"]],   /* firmware menu values: On/Off in both EN and DE builds */ rng = (a, b, st, f) => { const o = []; for (let v = a; v <= b; v += st) o.push([v, f(v)]); return o; };
 const STAND_L = ["Off", "15 min", "30 min", "60 min", "2 h", "4 h", "6 h", "8 h", "10 h", "12 h", "18 h", "24 h"];
 const TZ_L = rng(-24, 28, 1, v => "UTC" + (v ? (v < 0 ? "-" : "+") + Math.floor(Math.abs(v) / 2) + (Math.abs(v) & 1 ? ":30" : "") : ""));
+const CKMH_O = [3, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50].map(v => [v, v + " km/h"]);
+const AMBIG_O = [[0, "Exact", "Genau"], [1, "1 (~200 m)"], [2, "2 (~2 km)"], [3, "3 (~19 km)"], [4, "4 (~111 km)"]];   /* firmware MI_AMBIG option list */
 const PF = k => [   /* per profile */
-  { k: "profiles." + k + ".name", lab: "Profile name", t: "txt", max: 7, bs: BS.PNAME },
-  { k: "profiles." + k + ".ssid", lab: "SSID", t: "sel", o: SSID_HELP.map((h, i) => [i, i + " \u2013 " + h]), bs: BS.SSID },
-  { k: "profiles." + k + ".sym", lab: "APRS symbol", t: "sym", bs: BS.SYM },
-  { k: "profiles." + k + ".power", lab: "TX power", t: "sel", o: [[0, "0.1W"], [1, "0.4W"], [2, "1.6W"], [3, "6.4W"], [4, "Max"]], bs: BS.POWER },
-  { k: "profiles." + k + ".radius", lab: "Move radius", t: "sel", o: [[0, "50 m"], [1, "100 m"], [2, "200 m"], [3, "300 m"], [4, "500 m"], [5, "1 km"]], bs: BS.RADIUS },
-  { k: "profiles." + k + ".comment", lab: "Comment", t: "txt", max: 35, bs: BS.COMMENT, wide: 1 }];
+  { k: "profiles." + k + ".name", lab: "Prof name", labDe: "Profilname", t: "txt", max: 7, bs: BS.PNAME },
+  { k: "profiles." + k + ".ssid", lab: "SSID", labDe: "SSID", t: "sel", o: SSID_EN.map((h, i) => [i, i + " " + h, i + " " + SSID_DE[i]]), bs: BS.SSID },
+  { k: "profiles." + k + ".sym", lab: "APRS symbol", labDe: "APRS symbol", t: "sym", bs: BS.SYM },
+  { k: "profiles." + k + ".power", lab: "TX power", labDe: "TX power", t: "sel", o: [[0, "0.1W"], [1, "0.4W"], [2, "1.6W"], [3, "6.4W"], [4, "Max"]], bs: BS.POWER },
+  { k: "profiles." + k + ".radius", lab: "Move radius", labDe: "Move radius", t: "sel", o: [[0, "50 m"], [1, "100 m"], [2, "200 m"], [3, "300 m"], [4, "500 m"], [5, "1 km"]], bs: BS.RADIUS },
+  { k: "profiles." + k + ".miniv", lab: "Min interval", labDe: "Min interval", t: "sel", o: [[0, "30 s"], [1, "60 s"], [2, "120 s"], [3, "180 s"]], bs: BS.MINIV },
+  { k: "profiles." + k + ".stand", lab: "Standstill", labDe: "Standstill", t: "sel", o: STAND_L.map((l, i) => [i, l]), bs: BS.STAND },
+  { k: "profiles." + k + ".cdeg", lab: "Corner angle", labDe: "Corner angle", t: "sel", o: [[0, "Off"], [20, "20 deg"], [30, "30 deg"], [45, "45 deg"], [60, "60 deg"]], bs: BS.CDEG },
+  { k: "profiles." + k + ".ckmh", lab: "Corner min", labDe: "Corner min", t: "sel", o: CKMH_O, bs: BS.CKMH },
+  { k: "profiles." + k + ".cmins", lab: "Corner hold", labDe: "Kurvenabstand", t: "sel", o: [8, 10, 15, 20, 30].map(v => [v, v + " s"]), bs: BS.CMINS, v5: 1 },
+  { k: "profiles." + k + ".ambig", lab: "Ambiguity", labDe: "Ungenauigkeit", t: "sel", o: AMBIG_O, bs: BS.AMBIG, v5: 1 },
+  { k: "profiles." + k + ".sbdef", lab: "SB defaults", labDe: "SB-Startwerte", t: "sbdef", prof: k },
+  { k: "profiles." + k + ".comment", lab: "Comment", labDe: "Kommentar", t: "txt", max: 35, bs: BS.COMMENT, wide: 1 }];
 const ZF = k => [   /* per privacy zone */
-  ...(k >= 2 ? [{ k: "zones." + k + ".name", lab: "Name", t: "txt", max: 12, zone: k }] : []),
-  { k: "zones." + k + ".radius", lab: "Radius", t: "sel", o: [[0, "Off"], [1, "250 m"], [2, "500 m"], [3, "1 km"], [4, "2 km"]], zone: k },
-  { k: "zones." + k + ".grid", lab: "Locator (4-10)", t: "grid", zone: k },
-  { k: "zones." + k + ".clr", lab: "Clear position", t: "clr", zone: k },
-  { k: "zones." + k + ".set", lab: "Position set", t: "sel", o: OFFON, zone: k },
-  { k: "zones." + k + ".lat", lab: "Latitude (deg)", t: "deg", zone: k },
-  { k: "zones." + k + ".lon", lab: "Longitude (deg)", t: "deg", zone: k }];
+  ...(k >= 2 ? [{ k: "zones." + k + ".name", lab: "Name", labDe: "Name", t: "txt", max: 12, zone: k }] : []),
+  { k: "zones." + k + ".radius", lab: "Radius", labDe: "Radius", t: "sel", o: [[0, "Off"], [1, "250 m"], [2, "500 m"], [3, "1 km"], [4, "2 km"]], zone: k },
+  { k: "zones." + k + ".grid", lab: "Locator (4-10)", labDe: "Locator (4-10)", t: "grid", zone: k },
+  { k: "zones." + k + ".clr", lab: "Clear position", labDe: "Clear position", t: "clr", zone: k },
+  { k: "zones." + k + ".set", lab: "Position set", labDe: "Position set", t: "sel", o: OFFON, zone: k },
+  { k: "zones." + k + ".lat", lab: "Latitude (deg)", labDe: "Latitude (deg)", t: "deg", zone: k },
+  { k: "zones." + k + ".lon", lab: "Longitude (deg)", labDe: "Longitude (deg)", t: "deg", zone: k }];
 const CFG_UI = [
-  { g: "IDENTITY & SYMBOL", f: [{ k: "call", lab: "Callsign", t: "txt", max: 6, bs: BS.CALL }, { k: "prof", lab: "Active profile", t: "sel", o: [[0, "1"], [1, "2"], [2, "3"], [3, "4"]], bs: BS.PROF },
-      { k: "batt", lab: "Append battery", t: "sel", o: OFFON, bs: BS.BATT }], sub: [0, 1, 2, 3].map(k => ({ g: "Profile " + (k + 1), f: PF(k) })) },
-  { g: "BEACONING & RADIO", f: [{ k: "auto", lab: "Auto beacon", t: "sel", o: OFFON, bs: BS.AUTOB },
-      { k: "freq", lab: "Frequency", t: "sel", o: [[0, "EU 144.800"], [1, "EU70 432.500"], [2, "ITU2 144.390"], [3, "ITU3 144.640"], [4, "ITU3 144.660"], [5, "Custom"]], bs: BS.FREQ },
-      { k: "customF", lab: "Custom kHz", t: "khz", bs: BS.CFREQ }, { k: "path", lab: "Path", t: "sel", o: [[0, "WIDE1,WIDE2"], [1, "WIDE1-1"], [2, "WIDE2-1"], [3, "Direct"]], bs: BS.PATH },
-      { k: "telCse", lab: "Send CSE/SPD", t: "sel", o: OFFON, bs: BS.TELCSE }, { k: "telAlt", lab: "Send altitude", t: "sel", o: OFFON, bs: BS.TELALT },
-      { k: "miniv", lab: "Min interval", t: "sel", o: [[0, "30 s"], [1, "60 s"]], bs: BS.MINIV }, { k: "stand", lab: "Standstill", t: "sel", o: STAND_L.map((l, i) => [i, l]), bs: BS.STAND },
-      { k: "cdeg", lab: "Corner angle", t: "sel", o: [[0, "Off"], [20, "20 deg"], [30, "30 deg"], [45, "45 deg"], [60, "60 deg"]], bs: BS.CDEG },
-      { k: "ckmh", lab: "Corner min speed", t: "sel", o: rng(5, 50, 5, v => v + " km/h"), bs: BS.CKMH }, { k: "csma", lab: "Busy lockout", t: "sel", o: OFFON, bs: BS.CSMA },
-      { k: "txd", lab: "TX delay", t: "sel", o: [[0, "150 ms"], [1, "300 ms"], [2, "500 ms"]], bs: BS.TXD },
-      { k: "ext.pkt", lab: "Packet format", t: "sel", o: [[0, "Uncompressed"], [1, "Compressed"], [2, "Mic-E"]], bs: BS.PKTF }] },
-  { g: "PRIVACY ZONES", f: [], sub: [0, 1, 2, 3].map(k => ({ g: "Zone " + (k + 1) + (k < 2 ? [" (Home)", " (Work)"][k] : ""), f: ZF(k) })) },
-  { g: "DISPLAY & THEME", f: [{ k: "theme", lab: "Theme", t: "sel", o: [[0, "Auto Sun"], [1, "Dark"], [2, "Night Red"], [3, "Day"]], bs: BS.THEME },
-      { k: "compass", lab: "Compass", t: "sel", o: [[0, "North up"], [1, "Heading up"]], bs: BS.COMPASS },
-      { k: "disp", lab: "Display off", t: "sel", o: [[0, "15 s"], [1, "30 s"], [2, "60 s"], [3, "120 s"], [4, "Never"]], bs: BS.DISP },
-      { k: "bright", lab: "Brightness", t: "sel", o: rng(10, 100, 10, v => v + " %"), bs: BS.BRIGHT }, { k: "tz", lab: "Time zone", t: "sel", o: TZ_L, bs: BS.TZ },
-      { k: "h12", lab: "Clock", t: "sel", o: [[0, "24h"], [1, "12h"]], bs: BS.H12 }, { k: "imperial", lab: "Units", t: "sel", o: [[0, "Metric km/h"], [1, "Imperial mi/mph"]], bs: BS.UNITS }] },
-  { g: "POWER & LOGGING", f: [{ k: "lowb", lab: "Low batt", t: "sel", o: rng(60, 74, 1, v => (v / 10).toFixed(1) + " V"), bs: BS.LOWB },
-      { k: "eco", lab: "Eco GPS", t: "sel", o: OFFON, bs: BS.ECO }, { k: "gpx", lab: "Track log", t: "sel", o: OFFON, bs: BS.GPX }] },
-  { g: "TOOLS & DATA", f: [{ k: "keylock", lab: "Key lock", t: "sel", o: OFFON, bs: BS.KEYLOCK }, { k: "ext.tgt", lab: "Target locator", t: "txt", max: 10, bs: BS.TARGET }], note: "Time &amp; location sync, beacon and restart are the buttons above and below; firmware and GPX have their own sections." }];
+  { g: "PROFILE & RADIO", gDe: "PROFIL & FUNK", f: [{ k: "call", lab: "Callsign", labDe: "Rufzeichen", t: "txt", max: 6, bs: BS.CALL }, { k: "prof", lab: "Profile", labDe: "Profile", t: "sel", o: [[0, "1"], [1, "2"], [2, "3"], [3, "4"]], bs: BS.PROF },
+      { k: "batt", lab: "Append batt", labDe: "Append batt", t: "sel", o: OFFON, bs: BS.BATT }], sub: [0, 1, 2, 3].map(k => ({ g: "Profile " + (k + 1), f: PF(k) })) },
+  { g: "APRS & BEACON", gDe: "APRS & BEACON", f: [{ k: "auto", lab: "Auto beacon", labDe: "Auto beacon", t: "sel", o: [[0, "Off (PTT only)"], [1, "On (auto beacons)"]], bs: BS.AUTOB },
+      { k: "region", lab: "IARU Region", labDe: "IARU-Region", t: "sel", o: [[0, "Region 1"], [1, "Region 2"], [2, "Region 3"]], bs: BS.REGION, v5: 1 },
+      { k: "freqR", lab: "Freq", labDe: "Freq", t: "sel", o: REG_FREQ[0], bs: BS.FREQR, v5: 1 },
+      { k: "customF", lab: "Custom freq kHz", labDe: "Eigene Freq. kHz", t: "khz", bs: BS.CFREQ }, { k: "path", lab: "Path", labDe: "Path", t: "sel", o: [[0, "WIDE1,WIDE2"], [1, "WIDE1-1"], [2, "WIDE2-1"], [3, "Direct"]], bs: BS.PATH },
+      { k: "telCse", lab: "Send CSE/SPD", labDe: "Send CSE/SPD", t: "sel", o: OFFON, bs: BS.TELCSE }, { k: "telAlt", lab: "Send altitude", labDe: "Send altitude", t: "sel", o: OFFON, bs: BS.TELALT },
+      { k: "csma", lab: "Busy lockout", labDe: "Busy lockout", t: "sel", o: OFFON, bs: BS.CSMA },
+      { k: "txd", lab: "TX delay", labDe: "TX delay", t: "sel", o: [[0, "150 ms"], [1, "300 ms"], [2, "500 ms"]], bs: BS.TXD },
+      { k: "ext.pkt", lab: "Packet", labDe: "Packet", t: "sel", o: [[0, "Uncompressed"], [1, "Compressed"], [2, "Mic-E"]], bs: BS.PKTF }],
+      note: '<span class="leg-en">National band rules always take precedence (e.g. Japan 2 m ends at 146 MHz; 145.8&ndash;146 MHz satellites only). SmartBeacon &amp; Position Ambiguity are configured per profile under PROFILE &amp; RADIO.</span><span class="leg-de">Nationale Bandpl&auml;ne haben immer Vorrang (z. B. endet das 2-m-Band in Japan bei 146 MHz; 145,8&ndash;146 MHz nur Satelliten). SmartBeacon &amp; Ungenauigkeit werden je Profil unter PROFIL &amp; FUNK eingestellt.</span>' },
+  { g: "PRIVACY ZONES", gDe: "PRIVATZONEN", f: [], sub: [0, 1, 2, 3].map(k => ({ g: "Zone " + (k + 1) + (k < 2 ? [" (Home)", " (Work)"][k] : ""), f: ZF(k) })) },
+  { g: "DISPLAY & THEME", gDe: "ANZEIGE & DESIGN", f: [{ k: "theme", lab: "Theme", labDe: "Theme", t: "sel", o: [[0, "Auto-Sun", "Auto-Sonne"], [1, "Cockpit Dark", "Dunkel"], [2, "Night-Red", "Nacht-Rot"], [3, "Daylight", "Tageslicht"]], bs: BS.THEME },
+      { k: "compass", lab: "Compass", labDe: "Compass", t: "sel", o: [[0, "North up"], [1, "Heading up"]], bs: BS.COMPASS },
+      { k: "disp", lab: "Display off", labDe: "Display off", t: "sel", o: [[0, "15 s"], [1, "30 s"], [2, "60 s"], [3, "120 s"], [4, "Never"]], bs: BS.DISP },
+      { k: "bright", lab: "Brightness", labDe: "Brightness", t: "sel", o: rng(10, 100, 10, v => v + " %"), bs: BS.BRIGHT }, { k: "tz", lab: "Time zone", labDe: "Time zone", t: "sel", o: TZ_L, bs: BS.TZ },
+      { k: "h12", lab: "Clock", labDe: "Clock", t: "sel", o: [[0, "24h"], [1, "12h"]], bs: BS.H12 }, { k: "imperial", lab: "Units", labDe: "Units", t: "sel", o: [[0, "Metric km/h"], [1, "Imperial mi/mph"]], bs: BS.UNITS }] },
+  { g: "TIME & SYSTEM", gDe: "ZEIT & SYSTEM", f: [{ k: "lowb", lab: "Low batt", labDe: "Low batt", t: "sel", o: rng(60, 74, 1, v => (v / 10).toFixed(1) + " V"), bs: BS.LOWB },
+      { k: "eco", lab: "Eco GPS", labDe: "Eco GPS", t: "sel", o: OFFON, bs: BS.ECO }, { k: "gpx", lab: "Track log", labDe: "Track log", t: "sel", o: OFFON, bs: BS.GPX }] },
+  { g: "TOOLS & DATA", gDe: "WERKZEUGE & DATEN", f: [{ k: "keylock", lab: "Key lock", labDe: "Key lock", t: "sel", o: OFFON, bs: BS.KEYLOCK }, { k: "ext.tgt", lab: "Target", labDe: "Ziel-Locator", t: "txt", max: 10, bs: BS.TARGET }], note: '<span class="leg-en">Time &amp; location sync, beacon and restart are the buttons above and below; firmware and GPX have their own sections.</span><span class="leg-de">Zeit- &amp; Standortsync, Bake senden und Neustart findest du über die Schaltflächen oben und unten; Firmware und GPX haben eigene Reiter.</span>' }];
 const cfgFields = () => { const out = []; const walk = n => { n.f.forEach(f => out.push(f)); (n.sub || []).forEach(walk); }; CFG_UI.forEach(walk); return out; };
 const cget = (c, k) => k.split(".").reduce((o, p) => (o == null ? o : o[p]), c);
 const cset = (c, k, v) => { const ps = k.split("."), last = ps.pop(); ps.reduce((o, p) => o[p], c)[last] = v; };
 const fid = k => "cf_" + k.replace(/\./g, "_");
+function biLab(en, de) { return '<span class="leg-en">' + en + '</span><span class="leg-de">' + (de || en) + '</span>'; }
+function optHtml(o) { return o.map(x => { const v = x[0], en = x[1], de = x.length > 2 ? x[2] : x[1]; const t = (typeof uiLang !== "undefined" && uiLang === "de") ? de : en; const at = z => String(z).replace(/&/g, "&amp;").replace(/"/g, "&quot;"); return '<option value="' + v + '" data-en="' + at(en) + '" data-de="' + at(de) + '">' + t + "</option>"; }).join(""); }
 function cfgUiHtml() { const esc = s => s.replace(/&(?!amp;)/g, "&amp;");
-  const fld = f => f.wide ? '<label class="wide">' + f.lab + ' <input id="' + fid(f.k) + '" maxlength="' + f.max + '" class="cmt"> <span class="dim" id="' + fid(f.k) + '_n">35 left</span></label>'
-    : f.t === "clr" ? '<label><button type="button" class="zclr" data-zone="' + f.zone + '">Clear position</button></label>'
-    : f.t === "sym" ? '<label class="wide">APRS symbol <select id="' + fid(f.k) + '" class="symsel">' + SYMS.map((s, i) => '<option value="' + s + '">' + esc(SYM_NM[i]) + " " + esc(s) + "</option>").join("") + '</select><span class="sympick" id="' + fid(f.k) + '_p">' + SYMS.map((s, i) => '<button type="button" class="symopt" data-sym="' + s + '" title="' + esc(s) + '"><span class="symico si' + i + '"></span><span>' + esc(SYM_NM[i]) + ' <code>' + esc(s) + "</code></span></button>").join("") + "</span></label>"
-    : f.t === "grid" ? '<label>' + f.lab + ' <input id="' + fid(f.k) + '" maxlength="10" size="12" placeholder="JO21AB12CD" class="zgrid" data-zone="' + f.zone + '"></label>' : '<label>' + f.lab + " " + (f.t === "sel" ? '<select id="' + fid(f.k) + '">' + f.o.map(([v, l]) => '<option value="' + v + '">' + l + "</option>").join("") + "</select>"
-    : '<input id="' + fid(f.k) + '"' + (f.t === "txt" ? ' maxlength="' + f.max + '" size="12"' : f.t === "deg" ? ' type="number" step="0.00001" min="-90" max="180"' : ' type="number" min="144000" max="450000"') + ">") + "</label>";
-  const node = (n, top) => '<details class="' + (top ? "grp" : "sub") + '"><summary>' + esc(n.g) + '</summary><div class="cfgrid">' + n.f.map(fld).join("") + "</div>" + (n.note ? '<p class="dim">' + n.note + "</p>" : "") + (n.sub || []).map(s => node(s, false)).join("") + (n.g === "IDENTITY & SYMBOL" ? '<p class="dim">SSID: the number after your callsign (e.g. DC7LR-7). It tells other stations what kind of station you are, following the APRS SSID recommendations (aprs.org). For the UV-32, 7 suits a handheld / portable and 9 a car.</p>' : "") + (n.g === "PRIVACY ZONES" ? '<p class="dim">Tip: type a Maidenhead locator in the manual position box above and use it for a zone with the radio\'s "grid" item.</p>' : "") + "</details>";
+  const fld = f => f.wide ? '<label class="wide">' + biLab(f.lab, f.labDe) + ' <input id="' + fid(f.k) + '" maxlength="' + f.max + '" class="cmt"> <span class="dim" id="' + fid(f.k) + '_n">35 left</span></label>'
+    : f.t === "clr" ? '<label><button type="button" class="zclr" data-zone="' + f.zone + '"><span class="leg-en">Clear position</span><span class="leg-de">Position l&ouml;schen</span></button></label>'
+    : f.t === "sbdef" ? '<label><button type="button" class="sbdef" data-prof="' + f.prof + '"><span class="leg-en">Load profile defaults</span><span class="leg-de">Standardwerte laden</span></button></label>'
+    : f.t === "sym" ? '<label class="wide">' + biLab("APRS symbol", "APRS symbol") + ' <select id="' + fid(f.k) + '" class="symsel">' + SYMS.map((s, i) => '<option value="' + s + '">' + esc(SYM_NM[i]) + " " + esc(s) + "</option>").join("") + '</select><span class="sympick" id="' + fid(f.k) + '_p">' + SYMS.map((s, i) => '<button type="button" class="symopt" data-sym="' + s + '" title="' + esc(s) + '"><span class="symico si' + i + '"></span><span>' + esc(SYM_NM[i]) + ' <code>' + esc(s) + "</code></span></button>").join("") + "</span></label>"
+    : f.t === "grid" ? '<label>' + biLab(f.lab, f.labDe) + ' <input id="' + fid(f.k) + '" maxlength="10" size="12" placeholder="JO21AB12CD" class="zgrid" data-zone="' + f.zone + '"></label>' : '<label>' + biLab(f.lab, f.labDe) + " " + (f.t === "sel" ? '<select id="' + fid(f.k) + '">' + optHtml(f.o) + "</select>"
+    : '<input id="' + fid(f.k) + '"' + (f.t === "txt" ? ' maxlength="' + f.max + '" size="12"' : f.t === "deg" ? ' type="number" step="0.00001" min="-90" max="180"' : ' type="number" step="0.01" min="144000" max="450000"') + ">") + "</label>";
+  const node = (n, top) => '<details class="' + (top ? "grp" : "sub") + '"><summary>' + biLab(esc(n.g), esc(n.gDe || n.g)) + '</summary><div class="cfgrid">' + n.f.map(fld).join("") + "</div>" + (n.note ? '<p class="dim">' + n.note + "</p>" : "") + (n.sub || []).map(s => node(s, false)).join("") + (n.g === "PROFILE & RADIO" ? '<p class="dim leg-en">SSID: the number after your callsign (e.g. DC7LR-7). It tells other stations what kind of station you are, following the APRS SSID recommendations (aprs.org). For the UV-32, 7 suits a handheld / portable and 9 a car.</p><p class="dim leg-de">SSID: die Zahl hinter deinem Rufzeichen (z. B. DC7LR-7). Sie zeigt anderen Stationen nach APRS-Empfehlung (aprs.org) deinen Stationstyp. F&uuml;r das UV-32 passt 7 f&uuml;r Handfunkger&auml;t / Portabel und 9 f&uuml;r das Auto.</p>' : "") + (n.g === "PRIVACY ZONES" ? '<p class="dim leg-en">Tip: type a Maidenhead locator (4&ndash;10 chars) directly into a zone\'s Locator field to fill latitude and longitude automatically.</p><p class="dim leg-de">Tipp: Gib einen Maidenhead-Locator (4&ndash;10 Zeichen) direkt im Locator-Feld einer Zone ein, um Breite und L&auml;nge automatisch auszuf&uuml;llen.</p>' : "") + "</details>";
   return CFG_UI.map(n => node(n, true)).join(""); }
 function cmtLeft(s) { return 35 - String(s || "").length; }   /* firmware limit: 35 characters (UbProfile.comment[36]) */
 function symSync() { document.querySelectorAll("select.symsel").forEach(s => { const p = $(s.id + "_p"); if (p) p.querySelectorAll(".symopt").forEach(b => b.classList.toggle("on", b.dataset.sym === s.value)); }); }
-function cfgShow(c) { setTimeout(symSync, 0); for (const f of cfgFields()) { const e = $(fid(f.k)); if (!e) continue; const v = cget(c, f.k);
+function regionSelection(oldReg, oldIndex, newReg) {
+  const prior = REG_FREQ_10HZ[oldReg] || REG_FREQ_10HZ[0], next = REG_FREQ_10HZ[newReg] || REG_FREQ_10HZ[0];
+  if (oldIndex === prior.length - 1) return next.length - 1; // keep Custom, even if its frequency is a preset elsewhere
+  const idx = next.indexOf(prior[oldIndex]);
+  return idx >= 0 && idx < next.length - 1 ? idx : 0; // same fallback as the radio
+}
+function syncFreqOptions(reg, selVal) {
+  const e = $(fid("freqR")); if (!e) return;
+  const opts = REG_FREQ[reg < 3 ? reg : 0];
+  e.innerHTML = optHtml(opts); e.dataset.region = String(reg);
+  if (selVal !== undefined) e.value = String(Math.min(selVal, opts.length - 1));
+}
+function cfgShow(c) { setTimeout(symSync, 0); syncFreqOptions(c.region || 0, c.freqR || 0);
+  for (const f of cfgFields()) { const e = $(fid(f.k)); if (!e || f.t === "clr" || f.t === "sbdef") continue; const v = cget(c, f.k);
     if (f.t === "grid") { const z = c.zones[f.zone]; e.value = z && z.set ? latLonGrid(z.lat / 600000, z.lon / 600000) : ""; e.style.borderColor = ""; continue; }
-    e.value = f.t === "deg" ? (v / 600000).toFixed(5) : f.t === "khz" ? Math.round(v / 100) : v; } }
-function cfgForm(base) { const c = structuredClone(base); for (const f of cfgFields()) { const e = $(fid(f.k)); if (!e || f.t === "grid" || f.t === "clr" || (f.k.startsWith("ext.") && !c.ext)) continue; const s = e.value;
-    cset(c, f.k, f.t === "txt" || (f.t === "sel" && typeof cget(base, f.k) === "string") ? s : f.t === "deg" ? Math.round(parseFloat(s || "0") * 600000) : f.t === "khz" ? (parseInt(s, 10) || 0) * 100 : parseInt(s, 10) || 0); }
-  c.call = c.call.trim().toUpperCase(); return c; }
+    e.value = f.t === "deg" ? (v / 600000).toFixed(5) : f.t === "khz" ? v / 100 : v; if (f.wide && e.oninput) e.oninput(); } }
+function cfgForm(base) { const c = structuredClone(base); for (const f of cfgFields()) { const e = $(fid(f.k)); if (!e || f.t === "grid" || f.t === "clr" || f.t === "sbdef" || (f.k.startsWith("ext.") && !c.ext)) continue; const s = e.value;
+    if (f.t === "deg" && s === (cget(base, f.k) / 600000).toFixed(5)) continue;
+    cset(c, f.k, f.t === "txt" || (f.t === "sel" && typeof cget(base, f.k) === "string") ? s : f.t === "deg" ? Math.round(parseFloat(s || "0") * 600000) : f.t === "khz" ? Math.round((parseFloat(s) || 0) * 100) : parseInt(s, 10) || 0); }
+  c.call = c.call.trim().toUpperCase();
+  c.freq = regFreqToLegacy(c.region, c.freqR);
+  const a = c.profiles[c.prof & 3]; Object.assign(c, { miniv: a.miniv, stand: a.stand, cdeg: a.cdeg, ckmh: a.ckmh });
+  return c; }
+const V4_GLOBAL_SB = new Set([BS.MINIV, BS.STAND, BS.CDEG, BS.CKMH]);
 /* frames that write c (only what differs from prev, everything if prev is null); profile fields go to their profile, active profile last */
-function cfgFrames(c, prev = null) { const f = [], ch = k => !prev || cget(prev, k) !== cget(c, k), enc = (fd, v) => fd.t === "txt" ? txt(v) : fd.k.endsWith(".sym") ? [SYMS.indexOf(v)] : fd.t === "khz" ? le32(v) : [v & 255];
-  const pf = cfgFields().filter(x => x.k.startsWith("profiles."));   /* v0.42: ext.* only when the radio sent its extras */
-  for (let k = 0; k < 4; k++) { const d = pf.filter(x => x.k.startsWith("profiles." + k + ".") && ch(x.k) && !(x.k.endsWith(".sym") && SYMS.indexOf(cget(c, x.k)) < 0) && !(x.k.endsWith(".name") && !cget(c, x.k)));
+function cfgFrames(c, prev = null, targetVer = (c && c.cfgVer) || 5) {
+  const isV5 = targetVer >= 5, isV4 = targetVer >= 4, f = [], ch = k => !prev || cget(prev, k) !== cget(c, k), enc = (fd, v) => fd.bs === BS.PNAME ? profileNameEncode(v) : fd.t === "txt" ? txt(v) : fd.k.endsWith(".sym") ? [SYMS.indexOf(v)] : fd.t === "khz" ? le32(v) : [v & 255];
+  const pf = cfgFields().filter(x => x.k.startsWith("profiles.") && x.bs && (isV5 || (!x.v5 && !V4_GLOBAL_SB.has(x.bs))));
+  for (let k = 0; k < 4; k++) { const d = pf.filter(x => x.k.startsWith("profiles." + k + ".") && ch(x.k) && !(x.k.endsWith(".sym") && SYMS.indexOf(cget(c, x.k)) < 0) && !(x.k.endsWith(".name") && !cget(c, x.k) && !prev));
     if (d.length) { f.push([BS.PROF, k]); d.forEach(x => f.push([x.bs, ...enc(x, cget(c, x.k))])); } }
   f.push([BS.PROF, c.prof]);
-  for (const x of cfgFields()) { if (!x.bs || x.k.startsWith("profiles.") || x.k === "prof" || (x.k.startsWith("ext.") && !c.ext) || !ch(x.k)) continue; if (x.k === "call" && !c.call) continue; if (x.k === "customF" && !c.customF) continue; f.push([x.bs, ...enc(x, cget(c, x.k))]); }
+  /* v0.50.2 (v4) has global SmartBeacon: write only the active profile's values so profile 4 does not overwrite them */
+  if (!isV5) {
+    const ap = c.profiles[c.prof & 3], pp = prev && prev.profiles ? prev.profiles[prev.prof & 3] : null;
+    if (!pp || ap.miniv !== pp.miniv) f.push([BS.MINIV, Math.min(ap.miniv, 1) & 255]);
+    if (!pp || ap.stand !== pp.stand) f.push([BS.STAND, ap.stand & 255]);
+    if (!pp || ap.cdeg !== pp.cdeg) f.push([BS.CDEG, ap.cdeg & 255]);
+    if (!pp || ap.ckmh !== pp.ckmh) f.push([BS.CKMH, (ap.ckmh < 5 ? 5 : ap.ckmh) & 255]);
+  }
+  const sentRegion = isV5 && ch("region");
+  for (const x of cfgFields()) {
+    if (!x.bs || x.k.startsWith("profiles.") || x.k === "prof" || x.k === "auto" || (x.k.startsWith("ext.") && !c.ext) || (x.v5 && !isV5)) continue;
+    if (x.k === "freqR" && sentRegion) continue;
+    if (!ch(x.k)) continue;
+    if (x.k === "call" && !c.call && !prev) continue;
+    if (x.k === "customF" && !c.customF && !prev) continue;
+    f.push([x.bs, ...enc(x, cget(c, x.k))]);
+    /* Fix #3: whenever REGION is sent, always follow with FREQR even if index is unchanged */
+    if (x.k === "region") f.push([BS.FREQR, c.freqR & 255]);
+  }
+  if (!isV5) {
+    const legF = regFreqToLegacy(c.region, c.freqR), prevLegF = prev ? (prev.freq !== undefined ? prev.freq : regFreqToLegacy(prev.region, prev.freqR)) : -1;
+    const f10 = regFreqVal(c.region, c.freqR, c.customF), prevF10 = prev ? regFreqVal(prev.region, prev.freqR, prev.customF) : 0;
+    if (legF === 5 && f10 && (!prev || f10 !== prevF10 || prevLegF !== 5)) {
+      /* Fix: a backup's stored custom frequency may already be queued; the chosen channel must win */
+      for (let i = f.length - 1; i >= 0; i--) if (f[i][0] === BS.CFREQ) f.splice(i, 1);
+      f.push([BS.CFREQ, ...le32(f10)]);
+    }
+    if (!prev || prevLegF !== legF || (legF === 5 && f10 !== prevF10)) f.push([BS.FREQ, legF & 255]);
+  }
+  /* Fix #1: restore/write Config v4 fields (bytes 340..459, setters 37..59); eco_key_rst & FM presets have no BLE setter */
+  if (isV4 && c.v4) {
+    const v = c.v4, pv = prev && prev.v4 ? prev.v4 : null, vc = k => !pv || pv[k] !== v[k];
+    const b1 = (id, k) => { if (vc(k) && v[k] !== undefined) f.push([id, v[k] & 255]); };
+    b1(BS.LED, "ledOff"); b1(BS.GEOID_MODE, "geoidMode"); b1(BS.GEOID_OFF, "geoidOff"); b1(BS.BOOT_S, "bootS"); b1(BS.DIM_S, "dimS");
+    b1(BS.BCN_MODE, "bcnMode"); b1(BS.FIXED_IV, "fixedIv"); b1(BS.PROP_PATH, "propPath"); b1(BS.TIMESLOT, "timeslot"); b1(BS.MICE_MSG, "miceMsg");
+    b1(BS.TELEM_IV, "telemIv"); b1(BS.ZONE_BCN, "zoneBcn"); b1(BS.SIDE1, "side1"); b1(BS.SIDE2, "side2"); b1(BS.QSY_ON, "qsyOn");
+    if (vc("qsyFreq") && qsyBandOk(v.qsyFreq)) f.push([BS.QSY_FREQ, ...le32(v.qsyFreq)]);
+    b1(BS.QSY_TONE, "qsyTone"); b1(BS.QSY_OFF, "qsyOff");
+    if (vc("statusTxt") && v.statusTxt !== undefined) f.push([BS.STATUS_TXT, ...txt(v.statusTxt)]);
+    if (vc("objName") && v.objName) f.push([BS.OBJ_NAME, ...txt(v.objName)]);
+    if (vc("rot1") && v.rot1 !== undefined) f.push([BS.ROT1, ...txt(v.rot1)]);
+    if (vc("rot2") && v.rot2 !== undefined) f.push([BS.ROT2, ...txt(v.rot2)]);
+    if (vc("rotN") && v.rotN >= 1 && v.rotN <= 3) f.push([BS.ROT_N, v.rotN & 255]);
+  }
   for (let k = 0; k < 4; k++) { const z = c.zones[k], p = prev && prev.zones[k];
     if (!p || z.radius !== p.radius || z.set !== p.set || z.lat !== p.lat || z.lon !== p.lon) f.push([BS.ZONE, k, z.radius, z.set, ...le32(z.lat), ...le32(z.lon)]);
     if (k >= 2 && (!p || z.name !== p.name)) f.push([BS.ZNAME, k, ...txt(z.name)]); }
+  if (ch("auto")) f.push([BS.AUTOB, c.auto & 255]); // automatic beacon enable must be last
   return f.map(d => lkFrame("W", 0, d)); }
+function cfgFrameName(f, profile = 0, de = false) {
+  const id = f[8];
+  if (id === BS.ZONE || id === BS.ZNAME) return (de ? "Privatzone " : "Privacy zone ") + (f[9] + 1) + (id === BS.ZNAME ? " Name" : "");
+  const field = cfgFields().find(x => x.bs === id && (!x.k.startsWith("profiles.") || x.k.startsWith("profiles." + profile + ".")));
+  const label = field ? (de ? field.labDe || field.lab : field.lab) : Object.keys(BS).find(k => BS[k] === id) || "W";
+  return (field && field.k.startsWith("profiles.") ? (de ? "Profil " : "Profile ") + (profile + 1) + ": " : "") + label;
+}
+// A restore or zone update is fail-closed. Persist AUTO off before ANY settings change,
+// write only validated zone coordinates first, abort on first rejection, commit all fields
+// with AUTO still off, then and only then re-enable and save the desired AUTO state.
+async function cfgCommit(c, prev, targetVer, send, restore = false, de = false) {
+  if (!c.zones || c.zones.length !== 4 || !c.zones.every(z => z &&
+    Number.isInteger(z.lat) && Number.isInteger(z.lon) && z.lat > -54000000 && z.lat < 54000000 && z.lon > -108000000 && z.lon < 108000000 &&
+    Number.isInteger(z.radius) && z.radius >= 0 && z.radius <= 4 && (z.set === 0 || z.set === 1)))
+    throw new Error(de ? "Ungültige Privatzonen, keine Werte geschrieben" : "Invalid privacy zones; no settings written");
+  if (c.auto !== 0 && c.auto !== 1) throw new Error(de ? "Ungültige Auto-Bake" : "Invalid Auto beacon");
+  const frames = cfgFrames(c, restore ? null : prev, targetVer);
+  const zone = f => f[8] === BS.ZONE || f[8] === BS.ZNAME;
+  const guard = restore || frames.some(f => f[8] === BS.ZONE) || (c.auto === 1 && (!prev || prev.auto !== 1));
+  const pending = frames.filter(f => f[8] !== BS.AUTOB);
+  const save = lkFrame("S", 0, []), auto = v => lkFrame("W", 0, [BS.AUTOB, v]);
+  const checked = async (frame, label) => { if (!await send(frame)) throw new Error((de ? "Abgelehnt / keine Bestätigung: " : "Refused / not confirmed: ") + label); };
+  const saveName = de ? "Speichern im Flash" : "Save to flash";
+  let profile = prev ? prev.prof : 0;
+  if (guard) { await checked(auto(0), de ? "Auto-Bake AUS" : "Auto beacon OFF"); await checked(save, saveName); }
+  for (const f of [...pending.filter(zone), ...pending.filter(f => !zone(f))]) {
+    const label = cfgFrameName(f, profile, de);
+    await checked(f, label);
+    if (f[8] === BS.PROF) profile = f[9];
+  }
+  if (guard) {
+    await checked(save, saveName);
+    if (c.auto) { await checked(auto(1), de ? "Auto-Bake EIN" : "Auto beacon ON"); await checked(save, saveName); }
+  } else {
+    if (frames.some(f => f[8] === BS.AUTOB)) await checked(auto(c.auto), de ? "Auto-Bake" : "Auto beacon");
+    await checked(save, saveName);
+  }
+  return frames.length;
+}
 async function lkAck(link, frame, ms = 1500) { for (let t = 0; t < 3; t++) { link.take(); await link.write(frame); const r = await lkReply(link, 0, ms); if (r.ok) return true; if (r.nak) return false; } return false; }
 /* v0.41 time + position sync: T utc(u32 LE) flags(1 time, 2 position) lat lon (i32 LE, 1e-6 degree) */
 function syncFrame(utc, pos) { const d = [...le32(utc >>> 0)]; if (pos) d.push(3, ...le32(Math.round(pos.lat * 1e6)), ...le32(Math.round(pos.lon * 1e6))); else d.push(1); return lkFrame("T", 0, d); }
 function gridToLatLon(g) { return gridLatLon(g); }   /* v0.45: 4, 6, 8 or 10 characters */
 function parsePos(s) { s = (s || "").trim(); if (!s) return null; const g = gridToLatLon(s); if (g) return g;
   const m = s.match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/); if (!m) return null; const lat = +m[1], lon = +m[2]; return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null; }
-function syncMsg(res, src) { const t = res & 1 ? "time set" : res & 2 ? "time kept (the radio has live GPS time)" : "", p = res & 4 ? "position set" : res & 8 ? "position kept (the radio has a live GPS fix)" : "";
-  return [t, p].filter(Boolean).join(", ") + (src === 3 ? " - clock source: GPS" : src === 1 ? " - clock source: this computer until GPS returns" : ""); }
+function syncMsg(res, src) {
+  if (typeof uiLang !== "undefined" && uiLang === "de") {
+    const t = res & 1 ? "Zeit gesetzt" : res & 2 ? "Zeit behalten (Gerät hat Live-GPS-Zeit)" : "", p = res & 4 ? "Position gesetzt" : res & 8 ? "Position behalten (Gerät hat Live-GPS-Fix)" : "";
+    return [t, p].filter(Boolean).join(", ") + (src === 3 ? " – Uhrquelle: GPS" : src === 1 ? " – Uhrquelle: dieses Gerät bis GPS zurückkehrt" : "");
+  }
+  const t = res & 1 ? "time set" : res & 2 ? "time kept (the radio has live GPS time)" : "", p = res & 4 ? "position set" : res & 8 ? "position kept (the radio has a live GPS fix)" : "";
+  return [t, p].filter(Boolean).join(", ") + (src === 3 ? " - clock source: GPS" : src === 1 ? " - clock source: this device until GPS returns" : ""); }
 async function blePos() { const man = typeof document !== "undefined" && $("syncMan") ? parsePos($("syncMan").value) : null;
   if (typeof navigator !== "undefined" && navigator.geolocation) { try { const p = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000, maximumAge: 600000 }));
       return { lat: p.coords.latitude, lon: p.coords.longitude, from: "browser" }; } catch (e) { log("location: " + (e.message || "denied") + (man ? ", using the manual position" : "")); } }
   return man ? Object.assign(man, { from: "manual" }) : null; }
 async function bleSync(link, withPos) { const pos = withPos ? await blePos() : null, utc = Math.floor(Date.now() / 1000);
   link.take(); await link.write(syncFrame(utc, pos)); const r = await lkReply(link, 2, 2500);
-  if (!r.ok) throw new Error(r.nak ? "radio refused the sync (" + r.why + ")" : "no answer to the time sync");
+  if (!r.ok) throw new Error(r.nak ? (r.why === "P" ? tr("press_ok_radio") : "radio refused the sync (" + r.why + ")") : "no answer to the time sync");
   return { res: r.data[0], src: r.data[1], pos, utc, text: syncMsg(r.data[0], r.data[1]) + (withPos && !pos ? " - no location (allowed in the browser? or type a locator)" : "") }; }
 let ble = null, bleRebooting = false;
+/* v0.50.2: idle Q keepalive every 7 s keeps the radio's 30 s Bluetooth session alive and shows the OK approval.
+   bleBusy counts running transfers / reads / writes / flashes; bleKaRun marks a keepalive exchange in flight. */
+let bleBusy = 0, bleKaRun = 0, bleKaTimer = null, bleKaV = null;
+function bleKaStop() { if (bleKaTimer) { clearInterval(bleKaTimer); bleKaTimer = null; } }
+function bleKaStart() { bleKaStop(); bleKaTimer = setInterval(bleKeepalive, 7000); }
+let bleQueue = Promise.resolve();
+async function bleHold(fn) { bleBusy++;
+  const before = bleQueue; let release; bleQueue = new Promise(resolve => { release = resolve; });
+  try { await before; while (bleKaRun) await sleep(20); return await fn(); } finally { bleBusy--; release(); }
+}
+async function bleKeepalive() {
+  if (!ble || bleBusy || bleKaRun || bleRebooting) return;
+  const l = ble; bleKaRun = 1;
+  try {
+    l.take(); await l.write(lkFrame("Q", 0, [])); const q = await lkReply(l, 0, 1500);
+    if (ble === l && bleKaV && (q.ok || (q.nak && q.why === "P"))) $("bst").innerHTML = bleStatusHtml(bleKaV, !q.ok);
+  } catch (e) { /* a lost link is reported by gattserverdisconnected */ }
+  finally { bleKaRun = 0; }
+}
 const REBOOT_MSG = '<span class="ok">The radio is restarting.</span> Bluetooth is Off after every restart: on the radio switch it back on (<b>Settings &rarr; TOOLS &amp; DATA &rarr; Bluetooth BLE</b>), then press <b>Connect Bluetooth</b> again.';
-function bleUi(on) { ["btnRtUp", "btnRtClr", "btnBleOff", "btnBleFlash", "btnBleGpx", "btnCfgRead", "btnCfgWrite", "btnBeacon", "btnReboot", "btnSync", "btnSyncT"].forEach(id => { $(id).disabled = !on; }); $("btnBle").disabled = on; }
+function bleUi(on) { ["btnRtUp", "btnRtClr", "btnBootBle", "btnBootClr", "btnBleOff", "btnBleGpx", "btnCfgRead", "btnCfgWrite", "btnCfgBackup", "btnCfgRestore", "btnBeacon", "btnReboot", "btnSync", "btnSyncT"].forEach(id => { if ($(id)) $(id).disabled = !on; }); if ($("btnBleFlash")) $("btnBleFlash").disabled = !on || !agreedAll(); $("btnBle").disabled = on; }
+let uiLang = "en";
+const UI_MSG = {
+  en: {
+    no_serial: "This browser has no Web Serial: use Chrome or Edge on a computer.",
+    no_ble: "No Web Bluetooth in this browser: use Chrome or Edge.",
+    not_conn: "not connected",
+    choose_radio: "choose the radio...",
+    disc: "disconnected",
+    disc_reboot: "disconnected (radio restarting)",
+    linked_ok: (maj, min) => '<span class="ok">linked: UV-Beacon32 v' + maj + "." + min + " (protocol)</span>",
+    linked_need_ok: (maj, min) => '<span class="warn">linked: UV-Beacon32 v' + maj + "." + min + " (protocol) &mdash; press OK on radio to allow</span>",
+    conn_no_ans: '<span class="warn">connected, radio not answering yet (Bluetooth BLE On?)</span>',
+    press_ok_radio: "press OK on the radio to allow Bluetooth",
+    boot_erasing: "Erasing boot image region (33 sectors)...",
+    boot_uploading: p => "Uploading " + p + "%",
+    boot_flashed: '<span class="ok">Boot image flashed! Restart radio to preview.</span>',
+    boot_cleared: '<span class="ok">Boot image cleared</span>',
+    boot_pick: "pick an image first",
+    boot_refused: '<span class="bad">refused</span>',
+    boot_ready: '<span class="ok">Ready: 220&times;300 RGB565 (132 KB)</span>',
+    ble_tick_step1: "Please confirm all 3 checkboxes in Step 2 first.",
+    ble_done: '<span class="ok">Done: the radio restarts into the new firmware.</span>',
+    ble_low_batt: "battery too low (< 7.2 V)",
+    ble_refused: "radio refused the update",
+    cfg_read_first: "Read from radio first, then change and save.",
+    cfg_read_ok: (len, ch) => '<span class="ok">read ' + len + " bytes in " + ch + " checked chunks</span>",
+    cfg_saved: n => '<span class="ok">saved on the radio (' + n + " confirmed write frames)</span>",
+    cfg_saved_bad: n => '<span class="warn">saved, ' + n + " value(s) refused (check callsign / kHz / names)</span>",
+    beacon_sent: "beacon sent",
+    refused: "refused",
+    rt_cleared: '<span class="ok">route cleared</span>',
+    rt_pick: "pick a .gpx file first",
+    max_4_states: "Maximum 4 German federal states - deselect one first.",
+  },
+  de: {
+    no_serial: "Dieser Browser hat kein Web Serial: bitte Chrome oder Edge am Computer verwenden.",
+    no_ble: "Kein Web Bluetooth in diesem Browser: bitte Chrome oder Edge verwenden.",
+    not_conn: "nicht verbunden",
+    choose_radio: "Gerät auswählen...",
+    disc: "getrennt",
+    disc_reboot: "getrennt (Gerät startet neu)",
+    linked_ok: (maj, min) => '<span class="ok">verbunden: UV-Beacon32 v' + maj + "." + min + " (Protokoll)</span>",
+    linked_need_ok: (maj, min) => '<span class="warn">verbunden: UV-Beacon32 v' + maj + "." + min + " (Protokoll) &mdash; OK am Gerät drücken zum Erlauben</span>",
+    conn_no_ans: '<span class="warn">verbunden, Gerät antwortet noch nicht (Bluetooth BLE Ein?)</span>',
+    press_ok_radio: "OK am Gerät drücken, um Bluetooth zu erlauben",
+    boot_erasing: "Lösche Startbild-Bereich (33 Sektoren)...",
+    boot_uploading: p => "Übertrage " + p + "%",
+    boot_flashed: '<span class="ok">Startbild geflasht! Gerät neu starten für Vorschau.</span>',
+    boot_cleared: '<span class="ok">Startbild gelöscht</span>',
+    boot_pick: "bitte zuerst ein Bild auswählen",
+    boot_refused: '<span class="bad">abgelehnt</span>',
+    boot_ready: '<span class="ok">Bereit: 220&times;300 RGB565 (132 KB)</span>',
+    ble_tick_step1: "Bitte zuerst alle 3 Häkchen in Schritt 2 setzen.",
+    ble_done: '<span class="ok">Fertig: das Gerät startet mit der neuen Firmware neu.</span>',
+    ble_low_batt: "Akku zu schwach (< 7,2 V)",
+    ble_refused: "Gerät hat das Update abgelehnt",
+    cfg_read_first: "Zuerst vom Gerät lesen, dann ändern und speichern.",
+    cfg_read_ok: (len, ch) => '<span class="ok">' + len + " Bytes in " + ch + " geprüften Blöcken gelesen</span>",
+    cfg_saved: n => '<span class="ok">auf dem Gerät gespeichert (' + n + " bestätigte Schreibrahmen)</span>",
+    cfg_saved_bad: n => '<span class="warn">gespeichert, ' + n + " Wert(e) abgelehnt (Rufzeichen / kHz / Namen prüfen)</span>",
+    beacon_sent: "Bake gesendet",
+    refused: "abgelehnt",
+    rt_cleared: '<span class="ok">Route gelöscht</span>',
+    rt_pick: "bitte zuerst eine .gpx-Datei wählen",
+    max_4_states: "Maximal 4 Bundesländer — zuerst eines abwählen.",
+  }
+};
+function tr(key, ...args) {
+  const d = UI_MSG[uiLang] || UI_MSG.en;
+  const v = d[key] !== undefined ? d[key] : UI_MSG.en[key];
+  return typeof v === "function" ? v(...args) : v;
+}
+function defaultFwLang(lang, savedFwLang) {
+  if (savedFwLang === "de" || savedFwLang === "en") return savedFwLang;
+  return lang === "de" ? "de" : "en";
+}
+function bleStatusHtml(v, needOk, lang = uiLang) {
+  const d = UI_MSG[lang] || UI_MSG.en;
+  if (!v) return d.conn_no_ans;
+  return needOk ? d.linked_need_ok(v[3], v[4]) : d.linked_ok(v[3], v[4]);
+}
 async function bleConnect() {
-  if (!navigator.bluetooth) { $("bst").innerHTML = '<span class="bad">No Web Bluetooth in this browser: use Chrome or Edge.</span>'; return; }
-  const l = new BleLink(); try { $("bst").textContent = "choose the radio..."; await l.open(); } catch (e) { $("bst").textContent = e.name === "NotFoundError" ? "not connected" : e.message; return; }
+  if (!navigator.bluetooth) { $("bst").innerHTML = '<span class="bad">' + tr("no_ble") + "</span>"; return; }
+  const l = new BleLink(); try { $("bst").textContent = tr("choose_radio"); await l.open(); } catch (e) { $("bst").textContent = e.name === "NotFoundError" ? tr("not_conn") : e.message; return; }
   ble = l; bleRebooting = false; let v = null; for (let t = 0; t < 8 && !v; t++) { l.take(); await l.write(lkFrame("V", 0, [])); const r = await lkReply(l, 12, 1500); if (r.ok && r.data[0] === 0x55 && r.data[1] === 0x42) v = [6, ...r.data]; }
-  l.dev.addEventListener("gattserverdisconnected", () => { ble = null; bleUi(false); if (bleRebooting) { $("bst").textContent = "disconnected (radio restarting)"; $("cfst").innerHTML = REBOOT_MSG; } else $("bst").textContent = "disconnected"; });
-  bleUi(true); $("bst").innerHTML = v ? '<span class="ok">linked: UV-Beacon32 v' + v[3] + "." + v[4] + "</span>" : '<span class="warn">connected, radio not answering yet (Bluetooth BLE On? it is matching the speed)</span>'; log("BLE " + (l.dev.name || "device") + (v ? " linked" : " connected"));
-  if (v && $("syncAuto").checked) { try { const s = await bleSync(l, false); $("syst").innerHTML = '<span class="ok">' + s.text + "</span>"; } catch (e) { $("syst").textContent = e.message; } } }
+  let needOk = false;
+  if (v) { l.take(); await l.write(lkFrame("Q", 0, [])); const q = await lkReply(l, 0, 1500); needOk = !q.ok && q.nak && q.why === "P"; }
+  l.dev.addEventListener("gattserverdisconnected", () => { ble = null; cfgLast = null; cfgLastRaw = null; bleKaStop(); bleUi(false); if (bleRebooting) { $("bst").textContent = tr("disc_reboot"); $("cfst").innerHTML = REBOOT_MSG; } else $("bst").textContent = tr("disc"); });
+  bleUi(true); bleKaV = v; $("bst").innerHTML = bleStatusHtml(v, needOk); log("BLE " + (l.dev.name || "device") + (v ? (needOk ? " linked (awaiting OK on radio)" : " linked") : " connected"));
+  if (v && !needOk && $("syncAuto").checked) { bleBusy++; try { const s = await bleSync(l, false); $("syst").innerHTML = '<span class="ok">' + s.text + "</span>"; } catch (e) { $("syst").textContent = e.message; } finally { bleBusy--; } }
+  if (ble === l) bleKaStart(); }
 async function bleFlash() {
-  if (!ble) return; if (!$("agree").checked) { $("bfst").textContent = "Tick the box in step 1 first."; return; }
+  if (!ble) return; if (!agreedAll()) { $("bfst").textContent = tr("ble_tick_step1"); return; }
   let img; try { img = mapImage(); } catch (e) { $("bfst").textContent = e.message; return; }
   const np = Math.ceil(img.length / 1024); $("btnBleFlash").disabled = true;
   try { let restarts = 0, done = 0;
     ble.take(); await ble.write(otaStart(img)); const r = await lkReply(ble, 0, 2500);
-    if (!r.ok) throw new Error(r.why === "B" ? "battery too low (< 7.2 V)" : "radio refused the update");
+    if (!r.ok) throw new Error(r.why === "B" ? tr("ble_low_batt") : tr("ble_refused"));
     for (;;) { const ln = await ble.line(15000); if (ln === null) throw new Error("radio stopped asking for pages");
       if (ln === "D") break; if (ln === "E") { if (++restarts > 2) throw new Error("image check failed 3 times"); log("BLE update: image check failed, starting again"); continue; }
       if (!/^N[0-9A-F]{3}$/.test(ln)) continue; const pg = parseInt(ln.slice(1), 16); if (pg >= np) continue;
       await ble.write(otaPage(img, pg)); done = Math.max(done, pg + 1); $("bprog").value = done / np; $("bfst").textContent = "Page " + done + " / " + np; }
-    $("bfst").innerHTML = '<span class="ok">Done: the radio restarts into the new firmware.</span>'; log("BLE flash: " + np + " pages");
+    $("bfst").innerHTML = tr("ble_done"); log("BLE flash: " + np + " pages");
   } catch (e) { $("bfst").innerHTML = '<span class="bad">' + e.message + "</span>"; log("BLE flash error: " + e.message); }
-  finally { $("btnBleFlash").disabled = !ble; } }
-let cfgLast = null;
-async function cfgRead() { const c = parseCfg(await cfgReadBytes(ble)); if (!c) throw new Error("settings garbled");
-  try { c.ext = parseExt(await extReadBytes(ble)); } catch (e) { c.ext = null; log("extras: " + e.message); }   /* v0.41 radios: no extras */
-  cfgLast = c; return c; }
-async function extReadBytes(link) { link.take(); await link.write(lkFrame("C", CFG_LEN, [0, EXT_LEN])); const r = await lkReply(link, EXT_LEN + 2, 2500);
+  finally { $("btnBleFlash").disabled = !ble || !agreedAll(); } }
+let cfgLast = null, cfgLastRaw = null;
+const bytesB64 = u => { let s = ""; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
+function cfgExportBackup(c, rawCfg = null, rawExt = null, fwVer = null) {
+  return { format: "uv-beacon32-backup", schema: 1, savedAt: new Date().toISOString(), fwVersion: fwVer,
+    cfgVer: c.cfgVer || 5, cfgLen: rawCfg ? rawCfg.length : (c.cfgLen || CFG_LEN_V5),
+    rawCfgB64: rawCfg ? bytesB64(rawCfg) : null, rawExtB64: rawExt ? bytesB64(rawExt) : null,
+    note: "FM radio presets (1-4) and Eco-key-reset (eco_key_rst) have no Bluetooth setter and are not restored automatically.", settings: c };
+}
+function cfgParseBackup(text) {
+  const j = typeof text === "string" ? JSON.parse(text) : text;
+  if (!j || j.format !== "uv-beacon32-backup") throw new Error("not a UV-Beacon32 backup file");
+  let c = null;
+  if (j.rawCfgB64) {
+    c = parseCfg(b64bytes(j.rawCfgB64));
+    if (c && j.rawExtB64) c.ext = parseExt(b64bytes(j.rawExtB64));
+  } else if (j.settings && Array.isArray(j.settings.profiles)) { c = j.settings; }
+  if (!c) throw new Error("backup settings damaged");
+  return { settings: c, cfgVer: j.cfgVer || c.cfgVer || 5, fwVersion: j.fwVersion || null, savedAt: j.savedAt || null };
+}
+async function cfgRead() { cfgLast = null; cfgLastRaw = null; const raw = await cfgReadAllBytes(ble), c = parseCfg(raw); if (!c) throw new Error("settings garbled");
+  let extRaw = null;
+  try { extRaw = await extReadBytes(ble, raw.length); c.ext = parseExt(extRaw); } catch (e) { c.ext = null; log("extras: " + e.message); }   /* v0.41 radios: no extras */
+  cfgLast = c; cfgLastRaw = { cfg: raw, ext: extRaw }; return c; }
+async function cfgApply(c, prev, restore) {
+  cfgLast = null; cfgLastRaw = null;
+  let error, n;
+  try { n = await cfgCommit(c, prev, prev.cfgVer || 5, f => lkAck(ble, f), restore, uiLang === "de"); }
+  catch (e) { error = e; }
+  try { const fresh = await cfgRead(); cfgShow(fresh); }
+  catch (e) { cfgLast = null; cfgLastRaw = null;
+    throw new Error((error ? error.message + ". " : "") + (uiLang === "de" ? "Auslesen fehlgeschlagen: erneut verbinden und Werte prüfen." : "Readback failed: reconnect and verify settings.")); }
+  if (error) throw new Error(error.message + (uiLang === "de" ? ". Istwerte neu gelesen; Auto-Bake und Privatzonen prüfen." : ". Actual values read back; check Auto beacon and privacy zones."));
+  return n;
+}
+async function extReadBytes(link, offset = CFG_LEN) { link.take(); await link.write(lkFrame("C", offset, [0, EXT_LEN])); const r = await lkReply(link, EXT_LEN + 2, 2500);
   if (r.ok && crc16(r.data.subarray(0, EXT_LEN)) === ((r.data[EXT_LEN] << 8) | r.data[EXT_LEN + 1])) return r.data.subarray(0, EXT_LEN); throw new Error("no target/packet-format record (radio older than v0.42)"); }
 const linkLost = e => /GATT|disconnected|NetworkError|not connected/i.test(e && e.message || "");
+function cfgErrorText(e, de) { return linkLost(e) ? (de ? "Bluetooth-Verbindung verloren: erneut verbinden (am Gerät Bluetooth BLE einschalten)." : "Bluetooth link lost: press Connect Bluetooth again (radio: Bluetooth BLE On).") : e.message; }
 async function cfgAct(f) { try { if (!ble) throw new Error("not connected"); $("cfst").textContent = "..."; await f(); }
   catch (e) { if (bleRebooting) { $("cfst").innerHTML = REBOOT_MSG; return; }
-    $("cfst").innerHTML = linkLost(e) ? '<span class="warn">Bluetooth link lost: press Connect Bluetooth again (radio: Bluetooth BLE On).</span>' : '<span class="bad">' + e.message + "</span>"; log("BLE: " + e.message); } }
+    $("cfst").textContent = cfgErrorText(e, uiLang === "de"); log("BLE: " + e.message); } }
 async function bleReboot() { bleRebooting = true; $("cfst").textContent = "restarting...";
   try { await lkAck(ble, lkFrame("X", 0, [2]), 2000); } catch (e) { /* the radio drops the link while restarting: expected */ }
   $("cfst").innerHTML = REBOOT_MSG; log("BLE: radio restarting"); setTimeout(() => { if (ble) ble.close(); }, 1500); }
@@ -570,56 +1199,358 @@ function mapThumbSvg(p, size = 104) { const L = ubmLayers(p); if (!L) return "";
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + size + " " + size + '" width="' + size + '" height="' + size + '">' + svg + "</svg>"; }
 function mapThumbs() { const list = [MAPS.packs.find(p => p.tier === 0), ...MAPS.packs.filter(p => p.tier === 1)].filter(Boolean);
   return list.map(p => ({ code: p.code, name: p.name, tier: p.tier, svg: mapThumbSvg(b64bytes(p.b64)) })); }
+/* ---- v0.50 Custom Boot Image (220x300 RGB565 big-endian, 16-byte UBBM header) ---- */
+const BOOT_W = 220, BOOT_H = 300, BOOT_PIX = BOOT_W * BOOT_H * 2;
+function bootImgHeader(w, h, flags, crc) {
+  const b = new Uint8Array(16); b.set([85, 66, 66, 77, 1, 0]);
+  const dv = new DataView(b.buffer);
+  dv.setUint16(6, w, true); dv.setUint16(8, h, true); dv.setUint16(10, flags, true); dv.setUint16(12, crc, true);
+  return b;
+}
+function bootImgBytes(rgba, overlay = true) {
+  if (rgba.length !== BOOT_W * BOOT_H * 4) throw new Error("expected 220x300 RGBA");
+  const out = new Uint8Array(16 + BOOT_PIX);
+  let p = 16;
+  for (let i = 0; i < rgba.length; i += 4) {
+    const c = ((rgba[i] & 0xF8) << 8) | ((rgba[i + 1] & 0xFC) << 3) | (rgba[i + 2] >> 3);
+    out[p++] = (c >> 8) & 255; out[p++] = c & 255;
+  }
+  const crc = crc16(out.subarray(16));
+  out.set(bootImgHeader(BOOT_W, BOOT_H, overlay ? 1 : 0, crc), 0);
+  return out;
+}
+function bootImgChunks(bytes, chunk = 256) {
+  const out = [];
+  for (let o = 16; o < bytes.length; ) {
+    const k = Math.min(chunk, 256 - (o & 255), bytes.length - o);
+    out.push({ off: o, data: bytes.subarray(o, o + k) });
+    o += k;
+  }
+  out.push({ off: 0, data: bytes.subarray(0, 16) }); /* header last so cut-off uploads fall back safely */
+  return out;
+}
+let bootReadyBytes = null;
+function drawBootSafeZone(ctx, showBar) {
+  const sy = BOOT_H - 26;
+  ctx.save();
+  if (showBar) {
+    ctx.fillStyle = "rgba(7,12,18,0.88)";
+    ctx.fillRect(0, sy, BOOT_W, 26);
+    ctx.fillStyle = "#22d3ee";
+    ctx.fillRect(0, sy, BOOT_W, 1);
+    ctx.font = "bold 11px ui-monospace,monospace";
+    ctx.fillStyle = "#22d3ee";
+    ctx.fillText("DC7LR", 6, BOOT_H - 9);
+    ctx.fillStyle = "#8fa4b8";
+    ctx.fillText("UV-Beacon32 v__VER__", 62, BOOT_H - 9);
+  } else {
+    ctx.fillStyle = "rgba(245,158,11,0.18)";
+    ctx.fillRect(0, sy, BOOT_W, 26);
+    ctx.font = "10px ui-monospace,monospace";
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillText("SAFE ZONE (26 px)", 54, BOOT_H - 9);
+  }
+  ctx.strokeStyle = "#f59e0b";
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(0, sy + 0.5); ctx.lineTo(BOOT_W, sy + 0.5); ctx.stroke();
+  ctx.restore();
+}
+function bootDrawEmpty() {
+  const cv = $("bootPreview"); if (!cv) return;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#081018"; ctx.fillRect(0, 0, BOOT_W, BOOT_H);
+  ctx.fillStyle = "#3b536b"; ctx.font = "13px ui-monospace,monospace";
+  ctx.fillText("220 x 300", 72, 138);
+  drawBootSafeZone(ctx, $("bootOverlay") ? $("bootOverlay").checked : true);
+}
+function bootLoadFile(file) {
+  if (!file) return;
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const cv = $("bootPreview"), ctx = cv.getContext("2d");
+    const s = Math.max(BOOT_W / img.width, BOOT_H / img.height);
+    const sw = img.width * s, sh = img.height * s;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, BOOT_W, BOOT_H);
+    ctx.drawImage(img, (BOOT_W - sw) / 2, (BOOT_H - sh) / 2, sw, sh);
+    const rgba = ctx.getImageData(0, 0, BOOT_W, BOOT_H).data;
+    bootReadyBytes = bootImgBytes(rgba, $("bootOverlay").checked);
+    drawBootSafeZone(ctx, $("bootOverlay").checked);
+    $("bootSt").innerHTML = '<span class="ok">Ready: 220&times;300 RGB565 (' + bootReadyBytes.length + ' bytes)</span>';
+  };
+  img.src = url;
+}
+const UI_I18N = {
+  en: {
+    sub: 'Avionics APRS tracker firmware for the <b>Baofeng UV-32</b> &mdash; web flasher &amp; GPX companion.',
+    credit: 'Built on the hardware drivers and update protocol of <a href="https://wavexradio.com" target="_blank" rel="noopener"><b>WaveX</b></a> (GPL-3.0). Thank you, WaveX!',
+    tab_overview: 'Overview', tab_flash: 'Flash', tab_setup: 'Setup', tab_data: 'Data & GPX', tab_manual: 'Manual',
+    ble_conn: 'Connect Bluetooth', ble_disc: 'Disconnect',
+    ble_hint: 'Radio: Menu &rarr; TOOLS &amp; DATA &rarr; <b>Bluetooth BLE = On</b>, then press <b>OK</b> on radio to allow.',
+    new_title: '✨ New in 0.52.3',
+    new_sub: 'Release-readiness update on the tested v0.52.2 OPT3-SAFE base: all 12 APRS symbols replaced with original CC0-1.0 graphics, privacy contact added, WaveX modification notices and verified BKG dataset links updated. No fixed-point GPS or new radio features.',
+    setup_intro: '<b>1.</b> Connect via Bluetooth above and press <b>OK</b> on the radio. <b>2.</b> Click <b>Read from radio</b> (or <b>Backup (.json)</b> before updating &mdash; also works on v0.50.2). <b>3.</b> Edit your profiles and click <b>Save to radio</b>. <i>Note: FM presets (1&ndash;4) are stored separately and not included in backups.</i>',
+    btn_read: 'Read from radio', btn_save: 'Save to radio', btn_backup: 'Backup (.json)', btn_restore: 'Restore (.json)', btn_bcn: 'Send beacon now', btn_reboot: 'Restart radio',
+    s1_title: 'Choose Firmware Language & Offline Map (optional)',
+    fw_lang: 'Firmware language:',
+    s1_desc: 'Free flash after the firmware holds an offline map, spliced onto the image when you flash. Germany Overview is a fixed compact option; 1&ndash;4 German federal states share the free flash (fewer states = finer detail). On the radio: <b>#</b> to Map, &uarr;/&darr; zoom, P1/P2 state, 2/4/6/8 pan, 0 = GPS.',
+    map_none: 'No Map', map_de: 'Germany Overview', map_states: '1–4 German federal states',
+    map_prev: 'Map previews', map_prev_d: 'Drawn here from the real map packs (BKG DLM1000 / VG2500). Click a state to toggle it.',
+    btn_bin: 'Download .bin (firmware + map)',
+    s2_title: 'Confirm & Flash Firmware (USB Cable or Bluetooth)',
+    s2_warn: 'Use a computer or laptop with Chrome or Edge (Web Serial for USB K1/CH340 cable, or Web Bluetooth on computer/tablet/smartphone). The radio\x27s own update loader is never overwritten. <b>Transmitting needs an amateur radio licence.</b>',
+    bin_hint: 'Confirm the 3 checkboxes in Step 2 to enable download &amp; flashing.',
+    agree1_txt: 'I understand that I cannot return to the original firmware.',
+    agree2_txt: 'I am responsible for being authorised to transmit on the frequencies I set.',
+    agree3_txt: 'I have read these notes and flash at my own responsibility.',
+    priv_link: 'Privacy', priv_title: 'Privacy', priv_close: 'Close',
+    s4_title: '4 &middot; All settings over Bluetooth (remote control)',
+    s4_desc: 'The same 6 groups as the radio\'s Menu. <b>Read from radio</b> first, open a group, change what you like, then <b>Save to radio</b> (only changed values are sent, each one checked by the radio).',
+    s5_title: '5 &middot; Time &amp; location sync',
+    s5_desc: 'Sends this device\'s clock (UTC) and, if you allow it, its location to the radio. The radio uses them only while it has no live GPS (indoors, or while Bluetooth pauses the GPS): GPS time and a GPS fix always take over again. The radio\'s GPS icon and satellite count stay honest &mdash; no fake fix.',
+    btn_sync: 'Sync time &amp; location', btn_synct: 'Sync time only', sync_auto: 'sync time on connect', sync_man: 'Manual position if the browser cannot share its location:',
+    s6_title: '6 &middot; Download the GPX track over the cable',
+    s6_desc: 'Radio on the tracker screen, cable plugged in. The page knocks on the cable (the radio opens its read-only link by itself) or use <b>Menu &rarr; Cable link GPX</b>.',
+    btn_gpx: 'Connect &amp; download .gpx',
+    s7_title: '7 &middot; Download the GPX track over Bluetooth', btn_blegpx: 'Download .gpx over Bluetooth',
+    s8_title: '8 &middot; GPX route on the map (upload)',
+    s8_desc: 'Pick a .gpx file (track or route): up to 3,070 points are stored in a separate area of the radio\'s memory chip (not the track log) and drawn as a blue line with a black outline on the Map view. The header is written last, so a cut-off upload never shows a broken line. Clear it here or on the radio (Menu &rarr; TOOLS &amp; DATA &rarr; Clear GPX route).',
+    btn_rtup: 'Upload route', btn_rtclr: 'Clear route',
+    man_title: 'User manual', man_desc: 'These pictures are drawn by the real firmware drawing code (compiled with a display emulator), so they show exactly what the radio shows.',
+    sym_title: 'APRS symbols', sym_desc: 'The 12 symbols you can choose on the radio (Menu &rarr; PROFILE &amp; RADIO &rarr; APRS symbol), using original CC0-1.0 pictograms created specifically for UV-Beacon32. The radio draws the same artwork as 16&times;16 colour sprites (16&times;16 on the Tracker screen, and your own symbol marks your position on the map).',
+    sym_attr: 'Symbol artwork: original graphics created for UV-Beacon32, dedicated to the public domain under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0-1.0</a> &mdash; see assets/aprs-symbols/ in the source.',
+    log_title: 'Log',
+    usb_h: 'Option A · USB Programming Cable (K1 / CH340)',
+    usb_d: 'Click Flash, pick the <b>USB-SERIAL CH340</b> port, then switch the radio off and on (no buttons).',
+    btn_flash: 'Connect & flash UV-Beacon32',
+    ble_h: 'Option B · Bluetooth OTA (BLE)',
+    ble_d: 'Connect via the BLE bar above and press <b>OK</b> on the radio. Page-by-page CRC32 update (battery &ge; 7.2 V).',
+    btn_bleflash: 'Flash over Bluetooth',
+    s3_title: 'Custom Boot Image (optional, 220 × 300 RGB565)',
+    s3_desc: 'Upload any PNG/JPG/WebP photo or callsign logo. It is automatically aspect-fill cropped to <b>220 &times; 300 px</b> and stored in the dedicated 132 KB SPI flash region (<code>0x1D7000</code>) without reflashing firmware. Press any key on boot to skip.',
+    safe_note: 'Bottom 26 px = firmware footer safe zone',
+    boot_drop: 'Drop an image here or',
+    boot_ov: 'Show callsign & UV-Beacon32 version bar in bottom 26 px safe zone',
+    btn_busb: 'Flash Boot Image (USB)', btn_bble: 'Flash Boot Image (BLE)', btn_bclr: 'Clear (BLE)'
+  },
+  de: {
+    sub: 'Avionics APRS-Tracker-Firmware f&uuml;r das <b>Baofeng UV-32</b> &mdash; Web-Flasher &amp; GPX-Begleiter.',
+    credit: 'Basiert auf den Hardware-Treibern und dem Update-Protokoll von <a href="https://wavexradio.com" target="_blank" rel="noopener"><b>WaveX</b></a> (GPL-3.0). Vielen Dank, WaveX!',
+    tab_overview: 'Überblick', tab_flash: 'Flashen', tab_setup: 'Einstellungen', tab_data: 'Daten & GPX', tab_manual: 'Anleitung',
+    ble_conn: 'Bluetooth verbinden', ble_disc: 'Trennen',
+    ble_hint: 'Ger&auml;t: Men&uuml; &rarr; WERKZEUGE &amp; DATEN &rarr; <b>Bluetooth BLE = Ein</b>, dann am Ger&auml;t <b>OK</b> dr&uuml;cken.',
+    new_title: '✨ Neu in 0.52.3',
+    new_sub: 'Freigabe-Update auf Basis der getesteten v0.52.2 (OPT3-SAFE): alle 12 APRS-Symbole durch eigene CC0-1.0-Grafiken ersetzt, Datenschutz-Kontakt ergänzt, WaveX-Änderungshinweise und belegte BKG-Datensatz-Links aktualisiert. Keine Festkomma-GPS-Mathematik und keine neuen Funkfunktionen.',
+    setup_intro: '<b>1.</b> Oben per Bluetooth verbinden und am Ger&auml;t <b>OK</b> dr&uuml;cken. <b>2.</b> <b>Vom Ger&auml;t lesen</b> (oder vor einem Update <b>Sicherung (.json)</b> &mdash; funktioniert auch mit v0.50.2). <b>3.</b> Profile anpassen und <b>Auf Ger&auml;t speichern</b>. <i>Hinweis: UKW-Sender (1&ndash;4) liegen getrennt und werden nicht mitgesichert.</i>',
+    btn_read: 'Vom Gerät lesen', btn_save: 'Auf Gerät speichern', btn_backup: 'Sicherung (.json)', btn_restore: 'Wiederherstellen (.json)', btn_bcn: 'Bake senden', btn_reboot: 'Gerät neu starten',
+    s1_title: 'Firmware-Sprache & Offline-Karte wählen (optional)',
+    fw_lang: 'Firmware-Sprache:',
+    s1_desc: 'Der freie Flash hinter der Firmware nimmt eine Offline-Karte auf. Deutschland-&Uuml;bersicht ist kompakt; 1&ndash;4 Bundesl&auml;nder teilen sich den Platz (weniger L&auml;nder = mehr Details). Am Ger&auml;t: <b>#</b> Karte, &uarr;/&darr; Zoom, P1/P2 Land, 2/4/6/8 verschieben, 0 = GPS.',
+    map_none: 'Keine Karte', map_de: 'Deutschland-Übersicht', map_states: '1–4 Bundesländer',
+    map_prev: 'Kartenvorschau', map_prev_d: 'Direkt aus den echten Kartenpaketen (BKG DLM1000 / VG2500) gezeichnet. Zum Ausw&auml;hlen anklicken.',
+    btn_bin: '.bin herunterladen (Firmware + Karte)',
+    s2_title: 'Bestätigen & Firmware flashen (USB-Kabel oder Bluetooth)',
+    s2_warn: 'Nutze einen Computer/Laptop mit Chrome oder Edge (Web Serial f&uuml;r USB-K1/CH340-Kabel oder Web Bluetooth auf Computer/Tablet/Smartphone). Der eigene Bootloader des Ger&auml;ts bleibt unangetastet. <b>Zum Senden ist eine Amateurfunklizenz erforderlich.</b>',
+    bin_hint: 'Best&auml;tige die 3 H&auml;kchen in Schritt 2, um Download &amp; Flashen freizuschalten.',
+    agree1_txt: 'Mir ist klar, dass ich nicht zur Originalfirmware zurückkehren kann.',
+    agree2_txt: 'Ich bin selbst dafür verantwortlich, dass ich auf den eingestellten Frequenzen senden darf.',
+    agree3_txt: 'Ich habe die Hinweise gelesen und flashe auf eigene Verantwortung.',
+    priv_link: 'Datenschutz', priv_title: 'Datenschutz', priv_close: 'Schließen',
+    s4_title: '4 &middot; Alle Einstellungen &uuml;ber Bluetooth (Fernsteuerung)',
+    s4_desc: 'Dieselben 6 Gruppen wie im Ger&auml;temen&uuml;. Zuerst <b>Vom Ger&auml;t lesen</b>, Gruppe &ouml;ffnen, gew&uuml;nschte Werte &auml;ndern und <b>Auf Ger&auml;t speichern</b> (es werden nur ge&auml;nderte Werte gesendet und vom Ger&auml;t gepr&uuml;ft).',
+    s5_title: '5 &middot; Zeit- &amp; Standortsync',
+    s5_desc: 'Sendet die Uhrzeit (UTC) dieses Ger&auml;ts und &mdash; nach deiner Freigabe &mdash; den Standort an das Funkger&auml;t. Das Ger&auml;t nutzt beides nur ohne Live-GPS (drinnen oder w&auml;hrend Bluetooth GPS pausiert): GPS-Zeit und GPS-Fix &uuml;bernehmen jederzeit wieder. GPS-Symbol und Satellitenanzahl bleiben ehrlich &mdash; kein vorget&auml;uschter Fix.',
+    btn_sync: 'Zeit &amp; Standort senden', btn_synct: 'Nur Zeit senden', sync_auto: 'Zeit beim Verbinden senden', sync_man: 'Manuelle Position, falls der Browser keinen Standort freigibt:',
+    s6_title: '6 &middot; GPX-Track &uuml;ber das Kabel herunterladen',
+    s6_desc: 'Ger&auml;t auf dem Tracker-Bildschirm, Kabel eingesteckt. Die Seite klopft auf dem Kabel an (das Ger&auml;t &ouml;ffnet den Lese-Link selbst) oder nutze <b>Men&uuml; &rarr; Cable link GPX</b>.',
+    btn_gpx: 'Verbinden &amp; .gpx herunterladen',
+    s7_title: '7 &middot; GPX-Track &uuml;ber Bluetooth herunterladen', btn_blegpx: '.gpx &uuml;ber Bluetooth herunterladen',
+    s8_title: '8 &middot; GPX-Route auf die Karte laden (Upload)',
+    s8_desc: 'W&auml;hle eine .gpx-Datei (Track oder Route): bis zu 3.070 Punkte werden in einem eigenen Bereich im Speicherchip abgelegt (nicht im Track-Log) und auf der Karte als blaue Linie mit schwarzem Rand gezeichnet. Der Header wird zuletzt geschrieben, sodass ein abgebrochener Upload keine defekte Linie hinterl&auml;sst. L&ouml;schen hier oder am Ger&auml;t (Men&uuml; &rarr; TOOLS &amp; DATA &rarr; Clear GPX route).',
+    btn_rtup: 'Route hochladen', btn_rtclr: 'Route l&ouml;schen',
+    man_title: 'Benutzerhandbuch', man_desc: 'Diese Bilder werden direkt vom echten Firmware-Zeichencode (mit Display-Emulator) erzeugt und zeigen genau das, was auch auf dem Funkger&auml;t erscheint.',
+    sym_title: 'APRS-Symbole', sym_desc: 'Die 12 am Ger&auml;t w&auml;hlbaren Symbole (Men&uuml; &rarr; PROFIL &amp; FUNK &rarr; APRS-Symbol) als eigene, f&uuml;r UV-Beacon32 erstellte CC0-1.0-Piktogramme. Das Ger&auml;t zeichnet dieselben Symbole als 16&times;16-Farbsprites (16&times;16 auf dem Tracker-Bildschirm).',
+    sym_attr: 'Symbolgrafiken: eigene, f&uuml;r UV-Beacon32 erstellte Grafiken, freigegeben unter <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0-1.0</a> &mdash; siehe assets/aprs-symbols/ im Quelltext.',
+    log_title: 'Protokoll',
+    usb_h: 'Option A · USB-Programmierkabel (K1 / CH340)',
+    usb_d: 'Klicke Flashen, w&auml;hle den Port <b>USB-SERIAL CH340</b> und schalte das Ger&auml;t kurz aus und wieder ein (ohne Tasten).',
+    btn_flash: 'Verbinden & UV-Beacon32 flashen',
+    ble_h: 'Option B · Bluetooth-OTA (BLE)',
+    ble_d: '&Uuml;ber die BLE-Leiste oben verbinden und am Ger&auml;t mit <b>OK</b> erlauben. Seitenweises CRC32-Update (Akku &ge; 7,2 V).',
+    btn_bleflash: 'Über Bluetooth flashen',
+    s3_title: 'Eigenes Startbild (optional, 220 × 300 RGB565)',
+    s3_desc: 'Beliebiges PNG/JPG/WebP-Bild oder Rufzeichen-Logo hochladen. Wird automatisch auf <b>220 &times; 300 px</b> zugeschnitten und im eigenen 132-KB-Flash-Bereich (<code>0x1D7000</code>) gespeichert. Jede Taste beim Start &uuml;berspringt das Bild.',
+    safe_note: 'Untere 26 px = Safe Zone für Firmware-Footer',
+    boot_drop: 'Bild hierher ziehen oder',
+    boot_ov: 'Rufzeichen & UV-Beacon32-Versionsleiste in den unteren 26 px anzeigen',
+    btn_busb: 'Startbild flashen (USB)', btn_bble: 'Startbild flashen (BLE)', btn_bclr: 'Löschen (BLE)'
+  }
+};
+function updFwInfo() {
+  if (!$("imginfo")) return;
+  $("imginfo").textContent = FW.len + " bytes, " + Math.ceil(FW.len / PKG) + " blocks, CRC 0x" + FW.crc.toString(16).toUpperCase() + " [" + fwLang.toUpperCase() + "]";
+  mapUpdate();
+}
+function setUiLang(lang, userClicked = false) {
+  uiLang = lang === "de" ? "de" : "en";
+  const L = UI_I18N[uiLang] || UI_I18N.en;
+  document.documentElement.lang = uiLang;
+  document.querySelectorAll("[data-i18n]").forEach(el => { const k = el.dataset.i18n; if (L[k]) el.innerHTML = L[k]; });
+  document.querySelectorAll("#blecfg option[data-en]").forEach(o => { o.textContent = uiLang === "de" ? o.dataset.de : o.dataset.en; });
+  document.querySelectorAll("input.cmt").forEach(e => { if (e.oninput) e.oninput(); });
+  if ($("uiLangEn")) $("uiLangEn").classList.toggle("on", uiLang !== "de");
+  if ($("uiLangDe")) $("uiLangDe").classList.toggle("on", uiLang === "de");
+  try { localStorage.setItem("ub_ui_lang", uiLang); } catch (e) {}
+  if ($("fwLang") && $("fwLang").options.length >= 2) {
+    $("fwLang").options[0].text = uiLang === "de" ? "Englisch (EN)" : "English (EN)";
+    $("fwLang").options[1].text = uiLang === "de" ? "Deutsch (DE, mit Umlauten)" : "German (DE, with umlauts)";
+  }
+  if ($("mappreview")) mapUpdate();
+  document.querySelectorAll("#mapthumbs .thumb").forEach(d => { if (!MAPS.packs.find(p => p.code === d.dataset.code && p.tier)) d.title = uiLang === "de" ? "Deutschland (Übersicht)" : "Germany (overview)"; });
+  if ($("fwLang")) {
+    let savedFw = null;
+    try { savedFw = localStorage.getItem("ub_lang"); } catch (e) {}
+    if (!savedFw) {
+      fwLang = defaultFwLang(uiLang, null);
+      $("fwLang").value = fwLang;
+      updFwInfo();
+    }
+  }
+  if (!ble && $("bst")) {
+    if (!navigator.bluetooth) $("bst").innerHTML = '<span class="bad">' + tr("no_ble") + "</span>";
+    else $("bst").textContent = tr("not_conn");
+  }
+  if (!("serial" in navigator) && $("st")) {
+    $("st").innerHTML = '<span class="bad">' + tr("no_serial") + "</span>";
+  }
+}
+async function bootUpload(link, chunk, knock) {
+  if (!bootReadyBytes) throw new Error(tr("boot_pick"));
+  if (knock) { await link.write(new Uint8Array(32).fill(0xFF)); await sleep(300); }
+  $("bootSt").textContent = tr("boot_erasing");
+  if (!(await lkAck(link, lkFrame("I", 0, []), 15000))) throw new Error("erase refused");
+  const ch = bootImgChunks(bootReadyBytes, chunk);
+  for (let i = 0; i < ch.length; i++) {
+    if (!(await lkAck(link, lkFrame("B", ch[i].off, ch[i].data), 4000))) throw new Error("write failed at 0x" + ch[i].off.toString(16));
+    if ((i & 7) === 0 || i + 1 === ch.length) { $("bootProg").value = (i + 1) / ch.length; $("bootSt").textContent = tr("boot_uploading", Math.round(100 * (i + 1) / ch.length)); }
+  }
+  $("bootSt").innerHTML = tr("boot_flashed");
+}
 if (typeof document !== "undefined") {
   $("imginfo").textContent = FW.len + " bytes, " + Math.ceil(FW.len / PKG) + " blocks, CRC 0x" + FW.crc.toString(16).toUpperCase();
-  if (!("serial" in navigator)) { $("st").innerHTML = '<span class="bad">This browser has no Web Serial: use Chrome or Edge on a computer.</span>'; $("btnFlash").disabled = $("btnGpx").disabled = true; }
+  if (!("serial" in navigator)) { $("st").innerHTML = '<span class="bad">' + tr("no_serial") + "</span>"; $("btnFlash").disabled = $("btnGpx").disabled = true; }
   $("btnFlash").onclick = flash; $("btnGpx").onclick = gpx;
-
+  if ($("fwLang")) {
+    let saved = null;
+    try { saved = localStorage.getItem("ub_lang"); } catch (e) {}
+    let savedUi = null;
+    try { savedUi = localStorage.getItem("ub_ui_lang"); } catch (e) {}
+    fwLang = defaultFwLang(savedUi === "de" ? "de" : "en", saved);
+    $("fwLang").value = fwLang;
+    $("fwLang").onchange = () => { fwLang = $("fwLang").value; try { localStorage.setItem("ub_lang", fwLang); } catch (e) {} updFwInfo(); };
+  }
+  if ($("uiLangEn") && $("uiLangDe")) {
+    let savedUi = null;
+    try { savedUi = localStorage.getItem("ub_ui_lang"); } catch (e) {}
+    setUiLang(savedUi === "de" ? "de" : "en", false);
+    $("uiLangEn").onclick = () => setUiLang("en", true);
+    $("uiLangDe").onclick = () => setUiLang("de", true);
+  }
+  if ($("bootFile")) {
+    $("bootFile").onchange = e => bootLoadFile(e.target.files[0]);
+    bootDrawEmpty();
+    $("bootOverlay").onchange = () => { if ($("bootFile").files[0]) bootLoadFile($("bootFile").files[0]); else bootDrawEmpty(); };
+    $("bootDrop").ondragover = e => { e.preventDefault(); };
+    $("bootDrop").ondrop = e => { e.preventDefault(); bootLoadFile(e.dataTransfer.files[0]); };
+    $("btnBootUsb").onclick = async () => {
+      let port; try { port = await navigator.serial.requestPort(); } catch (e) { return; }
+      const link = new Link(port); await link.open(); $("btnBootUsb").disabled = true;
+      try { await bootUpload(link, 256, true); await link.write(lkFrame("Q", 0, [])); }
+      catch (e) { $("bootSt").innerHTML = '<span class="bad">' + e.message + "</span>"; }
+      finally { await link.close(); $("btnBootUsb").disabled = false; }
+    };
+    $("btnBootBle").onclick = async () => bleHold(async () => {
+      try { if (!ble) throw new Error(tr("not_conn")); $("btnBootBle").disabled = true; await bootUpload(ble, 64, false); }
+      catch (e) { $("bootSt").innerHTML = '<span class="bad">' + e.message + "</span>"; }
+      finally { if (ble) $("btnBootBle").disabled = false; }
+    });
+    $("btnBootClr").onclick = async () => bleHold(async () => {
+      try { if (!ble) throw new Error(tr("not_conn")); $("bootSt").innerHTML = (await lkAck(ble, lkFrame("I", 0, []), 15000)) ? tr("boot_cleared") : tr("boot_refused"); }
+      catch (e) { $("bootSt").innerHTML = '<span class="bad">' + e.message + "</span>"; }
+    });
+  }
   $("blecfg").innerHTML = cfgUiHtml();
-  $("btnBle").onclick = bleConnect; $("btnBleOff").onclick = async () => { if (ble) { try { await ble.write(lkFrame("Q", 0, [])); } catch (e) {} await ble.close(); } ble = null; bleUi(false); $("bst").textContent = "not connected"; };
+  $("btnBle").onclick = bleConnect; $("btnBleOff").onclick = async () => { bleKaStop(); if (ble) { try { await bleHold(() => ble.write(lkFrame("Q", 0, []))); } catch (e) {} await ble.close(); } ble = null; cfgLast = null; cfgLastRaw = null; bleUi(false); $("bst").textContent = tr("not_conn"); };
   const tab = t => { document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.id === "tab-" + t)); document.querySelectorAll(".tabbtn").forEach(x => x.classList.toggle("on", x.dataset.tab === t)); };
   document.querySelectorAll(".tabbtn").forEach(b => b.onclick = () => { tab(b.dataset.tab); history.replaceState(null, "", "#" + b.dataset.tab); });
   if (/^#(overview|flash|setup|data|manual)$/.test(location.hash)) tab(location.hash.slice(1));
-  $("btnBleFlash").onclick = bleFlash; $("btnBleGpx").onclick = () => gpxRun(ble, "bgst", "bgprog", false);
-  $("btnCfgRead").onclick = () => cfgAct(async () => { cfgShow(await cfgRead()); $("cfst").innerHTML = '<span class="ok">read ' + CFG_LEN + " bytes in " + Math.ceil(CFG_LEN / CFG_CHUNK) + " checked chunks</span>"; });
-  $("btnCfgWrite").onclick = () => cfgAct(async () => { if (!cfgLast) throw new Error("Read from radio first, then change and save.");
-    const c = cfgForm(cfgLast), fr = cfgFrames(c, cfgLast); let bad = 0; for (const f of fr) if (!(await lkAck(ble, f))) bad++;
-    if (!(await lkAck(ble, lkFrame("S", 0, [])))) throw new Error("save failed"); cfgLast = c;
-    $("cfst").innerHTML = bad ? '<span class="warn">saved, ' + bad + " value(s) refused (check callsign / kHz / names)</span>" : '<span class="ok">saved on the radio (' + fr.length + " values)</span>"; });
-  $("btnBeacon").onclick = () => cfgAct(async () => { $("cfst").textContent = (await lkAck(ble, lkFrame("X", 0, [1]), 4000)) ? "beacon sent" : "refused"; });
-  $("btnReboot").onclick = () => cfgAct(bleReboot);
-  const doSync = wp => async () => { try { if (!ble) throw new Error("not connected"); $("syst").textContent = wp ? "getting the location..." : "..."; const r = await bleSync(ble, wp);
+  $("btnBleFlash").onclick = () => bleHold(bleFlash); $("btnBleGpx").onclick = () => bleHold(() => gpxRun(ble, "bgst", "bgprog", false));
+  $("btnCfgRead").onclick = () => bleHold(() => cfgAct(async () => { const c = await cfgRead(); cfgShow(c); const n = (cfgLastRaw && cfgLastRaw.cfg.length) || CFG_LEN; $("cfst").innerHTML = tr("cfg_read_ok", n, Math.ceil(n / CFG_CHUNK)); }));
+  $("btnCfgWrite").onclick = () => bleHold(() => cfgAct(async () => { if (!cfgLast) throw new Error(tr("cfg_read_first"));
+    const prev = cfgLast, c = cfgForm(prev), n = await cfgApply(c, prev, false);
+    $("cfst").innerHTML = tr("cfg_saved", n); }));
+  $("btnCfgBackup").onclick = () => bleHold(() => cfgAct(async () => {
+    const c = await cfgRead(); cfgShow(c);
+    const bak = cfgExportBackup(c, cfgLastRaw && cfgLastRaw.cfg, cfgLastRaw && cfgLastRaw.ext, null);
+    const a = document.createElement("a"), dt = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(bak, null, 2)], { type: "application/json" }));
+    a.download = "uv-beacon32-backup-" + (c.call || "N0CALL").replace(/[^A-Z0-9_-]/gi, "") + "-" + dt + ".json"; a.click();
+    $("cfst").innerHTML = '<span class="ok">' + (uiLang === "de" ? "Frische Sicherung vom Gerät gespeichert (UKW-Sender &amp; Eco-Tasten-Reset nicht enthalten)" : "Fresh backup downloaded from radio (FM presets &amp; Eco-key-reset not included)") + "</span>"; }));
+  $("btnCfgRestore").onclick = () => { if ($("cfgRestFile")) { $("cfgRestFile").value = ""; $("cfgRestFile").click(); } };
+  if ($("cfgRestFile")) $("cfgRestFile").onchange = () => bleHold(() => cfgAct(async () => {
+    const file = $("cfgRestFile").files[0]; if (!file) return;
+    const parsed = cfgParseBackup(await file.text());
+    const cur = await cfgRead();
+    const c = structuredClone(parsed.settings);
+    const n = await cfgApply(c, cur, true);
+    $("cfst").innerHTML = '<span class="ok">' + (uiLang === "de" ? "Wiederhergestellt (" + n + " bestätigte Schreibrahmen; UKW-Sender &amp; Eco-Tasten-Reset separat prüfen)" : "Restored (" + n + " confirmed write frames; check FM presets &amp; Eco-key-reset separately)") + "</span>"; }));
+  if ($(fid("region"))) $(fid("region")).onchange = () => {
+    const el = $(fid("freqR")), reg = Number($(fid("region")).value) || 0;
+    syncFreqOptions(reg, regionSelection(Number(el.dataset.region) || 0, Number(el.value) || 0, reg));
+  };
+  document.querySelectorAll("button.sbdef").forEach(b => b.onclick = () => { const k = +b.dataset.prof, d = SB_DEFAULTS[k & 3];
+    ["radius", "miniv", "stand", "cdeg", "ckmh", "cmins"].forEach(p => { const e = $(fid("profiles." + k + "." + p)); if (e) e.value = String(d[p]); });
+    $("cfst").textContent = (uiLang === "de" ? "Standardwerte für Profil " : "Defaults loaded for Profile ") + (k + 1) + (uiLang === "de" ? " geladen — auf Gerät speichern" : " — press Save to radio"); });
+  $("btnBeacon").onclick = () => bleHold(() => cfgAct(async () => { $("cfst").textContent = (await lkAck(ble, lkFrame("X", 0, [1]), 4000)) ? tr("beacon_sent") : tr("refused"); }));
+  $("btnReboot").onclick = () => bleHold(() => cfgAct(bleReboot));
+  const doSync = wp => async () => bleHold(async () => { try { if (!ble) throw new Error(tr("not_conn")); $("syst").textContent = "..."; const r = await bleSync(ble, wp);
       $("syst").innerHTML = '<span class="ok">' + r.text + "</span>" + (r.pos ? " (" + r.pos.lat.toFixed(4) + ", " + r.pos.lon.toFixed(4) + ", " + r.pos.from + ")" : ""); log("BLE sync: " + r.text); }
-    catch (e) { $("syst").innerHTML = '<span class="bad">' + e.message + "</span>"; } };
-  $("btnRtUp").onclick = async () => { try { if (!ble) throw new Error("not connected"); const f = $("rtFile").files[0]; if (!f) throw new Error("pick a .gpx file first");
+    catch (e) { $("syst").innerHTML = '<span class="bad">' + e.message + "</span>"; } });
+  $("btnRtUp").onclick = async () => bleHold(async () => { try { if (!ble) throw new Error(tr("not_conn")); const f = $("rtFile").files[0]; if (!f) throw new Error(tr("rt_pick"));
       const b = routeBytes(routePoints(await f.text())); $("rtst").textContent = "uploading " + ((b.length - 16) / 8) + " points...";
       const n = await routeUpload(ble, b, v => $("rtprog").value = v); $("rtst").innerHTML = '<span class="ok">route stored (' + ((b.length - 16) / 8) + " points, " + n + " chunks)</span>"; log("BLE route: " + b.length + " bytes"); }
-    catch (e) { $("rtst").innerHTML = '<span class="bad">' + e.message + "</span>"; } };
-  $("btnRtClr").onclick = async () => { try { if (!ble) throw new Error("not connected"); $("rtst").innerHTML = (await lkAck(ble, lkFrame("E", 0, []), 8000)) ? '<span class="ok">route cleared</span>' : '<span class="bad">refused</span>'; } catch (e) { $("rtst").innerHTML = '<span class="bad">' + e.message + "</span>"; } };
-  document.querySelectorAll("input.cmt").forEach(e => { const upd = () => { const n = cmtLeft(e.value), o = $(e.id + "_n"); o.textContent = n + " of 35 left" + (n < 0 ? " (too long)" : ""); o.className = n < 5 ? "warn" : "dim"; }; e.oninput = upd; upd(); });
+    catch (e) { $("rtst").innerHTML = '<span class="bad">' + e.message + "</span>"; } });
+  $("btnRtClr").onclick = async () => bleHold(async () => { try { if (!ble) throw new Error(tr("not_conn")); $("rtst").innerHTML = (await lkAck(ble, lkFrame("E", 0, []), 8000)) ? tr("rt_cleared") : tr("boot_refused"); } catch (e) { $("rtst").innerHTML = '<span class="bad">' + e.message + "</span>"; } });
+  document.querySelectorAll("input.cmt").forEach(e => { const upd = () => { const n = cmtLeft(e.value), o = $(e.id + "_n"); o.textContent = uiLang === "de" ? (n + " von 35 übrig" + (n < 0 ? " (zu lang)" : "")) : (n + " of 35 left" + (n < 0 ? " (too long)" : "")); o.className = n < 5 ? "warn" : "dim"; }; e.oninput = upd; upd(); });
   document.querySelectorAll(".sympick").forEach(p => p.onclick = ev => { const b = ev.target.closest(".symopt"); if (!b) return; const s = $(p.id.slice(0, -2)); s.value = b.dataset.sym; symSync(); });
   document.querySelectorAll("select.symsel").forEach(s => s.onchange = symSync);
   symSync();
-  document.querySelectorAll("button.zclr").forEach(b => b.onclick = () => { const k = b.dataset.zone;   /* v0.45: clear a zone position (sent on Save) */
+  document.querySelectorAll("button.zclr").forEach(b => b.onclick = () => { const k = b.dataset.zone;
     $(fid("zones." + k + ".set")).value = "0"; $(fid("zones." + k + ".lat")).value = "0.00000"; $(fid("zones." + k + ".lon")).value = "0.00000"; $(fid("zones." + k + ".grid")).value = ""; $("cfst").textContent = "Zone " + (+k + 1) + " position cleared - press Save to radio"; });
   document.querySelectorAll("input.zgrid").forEach(e => e.oninput = () => { const g = gridLatLon(e.value), k = e.dataset.zone; if (!g) { e.style.borderColor = e.value ? "#c33" : ""; return; } e.style.borderColor = "#3a7";
     $(fid("zones." + k + ".lat")).value = g.lat.toFixed(5); $(fid("zones." + k + ".lon")).value = g.lon.toFixed(5); $(fid("zones." + k + ".set")).value = "1"; });
   $("btnSync").onclick = doSync(true); $("btnSyncT").onclick = doSync(false);
-  if (!navigator.bluetooth) $("bst").innerHTML = '<span class="bad">No Web Bluetooth in this browser: use Chrome or Edge.</span>';
+  if (!navigator.bluetooth) $("bst").innerHTML = '<span class="bad">' + tr("no_ble") + "</span>";
   const st = MAPS.packs.filter(p => p.tier === 1);
   $("states").innerHTML = st.map(p => '<label><input type="checkbox" value="' + p.code + '"> ' + p.code + " " + p.name + "</label>").join("");
-  try { $("mapthumbs").innerHTML = mapThumbs().map(t => '<div class="thumb" data-code="' + t.code + '" title="' + t.name + '">' + t.svg + "<b>" + (t.tier ? t.code : "DE") + "</b> " + t.name + "</div>").join("");
+  try { $("mapthumbs").innerHTML = mapThumbs().map(t => { const nm = t.tier ? t.name : '<span class="leg-en">Germany (overview)</span><span class="leg-de">Deutschland (&Uuml;bersicht)</span>', tt = t.tier ? t.name : (uiLang === "de" ? "Deutschland (&Uuml;bersicht)" : "Germany (overview)"); return '<div class="thumb" data-code="' + t.code + '" title="' + tt + '">' + t.svg + "<b>" + (t.tier ? t.code : "DE") + "</b> " + nm + "</div>"; }).join("");
     document.querySelectorAll("#mapthumbs .thumb").forEach(d => d.onclick = () => { const code = d.dataset.code, pack = MAPS.packs.find(p => p.code === code);
       if (pack && pack.tier === 0) document.querySelector('input[name="mapmode"][value="de"]').checked = true;
       else { document.querySelector('input[name="mapmode"][value="states"]').checked = true; const cb = document.querySelector('#states input[value="' + code + '"]');
-        if (cb) { if (!cb.checked && mapCodes().length >= 4) { $("mapmsg").style.display = ""; $("mapmsg").textContent = "Maximum 4 Bundeslaender - deselect one first."; return; } cb.checked = !cb.checked; } }
+        if (cb) { if (!cb.checked && mapCodes().length >= 4) { $("mapmsg").style.display = ""; $("mapmsg").textContent = tr("max_4_states"); return; } cb.checked = !cb.checked; } }
       mapUpdate(); }); } catch (e) { log("map previews: " + e.message); }
   document.querySelectorAll('input[name="mapmode"]').forEach(e => e.onchange = mapUpdate);
   document.querySelectorAll("#states input").forEach(e => e.onchange = () => {
-    if (mapCodes().length > 4) { e.checked = false; mapUpdate(); $("mapmsg").style.display = ""; $("mapmsg").textContent = "Maximum 4 Bundeslaender - deselect one first."; return; }
+    if (mapCodes().length > 4) { e.checked = false; mapUpdate(); $("mapmsg").style.display = ""; $("mapmsg").textContent = tr("max_4_states"); return; }
     mapUpdate(); });
-  $("btnBin").onclick = () => { try { const img = mapImage(), a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([img])); a.download = "uv-beacon32-v" + "__VER__" + ".bin"; a.click(); } catch (e) { log("error: " + e.message); } };
-  mapUpdate();
+  ["agree1", "agree2", "agree3"].forEach(id => { if ($(id)) $(id).onchange = mapUpdate; });
+  $("btnBin").onclick = () => { if (!agreedAll()) { if ($("binhint")) $("binhint").textContent = tr("ble_tick_step1"); return; }
+    try { const img = mapImage(), a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([img])); a.download = "uv-beacon32-v" + "__VER__" + ".bin"; a.click(); } catch (e) { log("error: " + e.message); } };
+  const openPriv = show => { if ($("privacy")) { $("privacy").style.display = show ? "" : "none"; if (show) $("privacy").scrollIntoView({ behavior: "smooth" }); } };
+  document.querySelectorAll(".privLink").forEach(el => { el.onclick = ev => { ev.preventDefault(); openPriv(true); }; });
+  if ($("btnPrivClose")) $("btnPrivClose").onclick = () => openPriv(false);
+  if (location.hash === "#privacy") openPriv(true);
+  updFwInfo();
 }
-if (typeof module !== "undefined") module.exports = { latLonGrid, gpxFetch, lkReadBig, BLE_GPX_CHUNK, GPX_BASE, gridLatLon, parseExt, EXT_LEN, routePoints, routeBytes, routeChunks, RT_MAX, RT_SIZE, cmtLeft, GPX_SECT, MAPS, mapRegion, mapFree, mapTier, mapBudget, parseUbm, selectPacks, mapPreview, buildImage, crc16, scramble, image, gpxPoint, parseSector, sectorHead, buildGpx, packFrame, lkFrame, FW, BLE_SVC, BLE_CHR, BleLink, bleChunks, crc32, crc32done, otaPage, otaStart, parseCfg, cfgFrames, CFG_LEN, SYMS, BS, lkReply, cfgReadBytes, CFG_CHUNK, CFG_UI, cfgFields, cfgUiHtml, cget, syncFrame, gridToLatLon, parsePos, syncMsg, bleSync, mapThumbSvg, mapThumbs, ubmLayers, le32, BLE_PACE_MS, REBOOT_MSG, linkLost };
+if (typeof module !== "undefined") module.exports = { FW_VARIANTS, defaultFwLang, bleStatusHtml, UI_MSG, tr, BOOT_W, BOOT_H, bootImgHeader, bootImgBytes, bootImgChunks,  latLonGrid, gpxFetch, lkReadBig, BLE_GPX_CHUNK, GPX_BASE, gridLatLon, parseExt, EXT_LEN, routePoints, routeBytes, routeChunks, RT_MAX, RT_SIZE, cmtLeft, GPX_SECT, MAPS, mapRegion, mapFree, mapTier, mapBudget, parseUbm, selectPacks, mapPreview, buildImage, crc16, scramble, image, gpxPoint, parseSector, sectorHead, buildGpx, packFrame, lkFrame, FW, BLE_SVC, BLE_CHR, BleLink, bleChunks, crc32, crc32done, otaPage, otaStart, parseCfg, cfgFrames, CFG_LEN, CFG_LEN_V4, CFG_LEN_V5, cfgLenForVer, cfgReadAllBytes, extReadBytes, cfgExportBackup, cfgParseBackup, REG_FREQ, SB_DEFAULTS, txBandOk, qsyBandOk, regFreqToLegacy, regFreqVal, regionSelection, profileNameDecode, profileNameEncode, cfgCommit, cfgFrameName, agreedAll, SYMS, BS, lkReply, cfgReadBytes, CFG_CHUNK, CFG_UI, cfgFields, cfgUiHtml, cget, syncFrame, gridToLatLon, parsePos, syncMsg, bleSync, mapThumbSvg, mapThumbs, ubmLayers, le32, BLE_PACE_MS, REBOOT_MSG, linkLost, cfgErrorText, bleKeepalive, bleHold, bleKaStart, bleKaStop, bleKaState: () => ({ bleBusy, bleKaRun, bleKaTimer }) };
 </script></body></html>

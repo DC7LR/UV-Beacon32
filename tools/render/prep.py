@@ -1,7 +1,8 @@
 # copies firmware/ to tools/hostsrc for the host renderer: inline asm removed, LCD/flash/delay drivers replaced by the emulator in render.c
 
 import re, os, shutil
-src='/workspace/uv-beacon32/firmware'; dst='/workspace/uv-beacon32/tools/hostsrc'
+base=os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+src=os.path.join(base,'firmware'); dst=os.path.join(base,'tools','hostsrc')
 if os.path.exists(dst): shutil.rmtree(dst)
 shutil.copytree(src, dst, ignore=shutil.ignore_patterns('*.bin','*.elf','*.o'))
 for root,_,fs in os.walk(dst):

@@ -6,6 +6,7 @@
 #include <math.h>
 #include "../firmware/core/ub_core.h"
 #include "../firmware/ub_icons.h"
+#include "../firmware/ub_icons_packed.h"
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -54,10 +55,10 @@ int main(void)
     CHECK(ub_fcs((const uint8_t *)"123456789", 9) == 0x906E, "X.25 check value");
 
     /* ---- APRS info field ---- */
-    UbPos p = { "DC7LR", 9, 0, '/', '>', DEG(51.0200), DEG(4.0400), 1, 90, 36, 1, 1640, "UV-Beacon32", 79, 0 };
+    UbPos p = { "DC7LR", 9, 0, '/', '>', DEG(51.0200), DEG(4.0400), 1, 90, 36, 1, 1640, "UV-Beacon32", 79, 0, 0, 0 };
     uint8_t info[128]; uint32_t n = ub_aprs_info(&p, info); info[n] = 0;
-    CHECK(!strcmp((char *)info, "!5101.20N/00402.40E>090/036/A=001640UV-Beacon32 7.9V"), "info: %s", info);
-    UbPos q = { "DC7LR", 7, 3, '/', '[', DEG(-33.8688), DEG(-151.2093), 0, 0, 0, 0, 0, "", -1, 0 };
+    CHECK(!strcmp((char *)info, "!5101.20N/00402.40E>090/036UV-Beacon32/A=001640 7.9V"), "info: %s", info);
+    UbPos q = { "DC7LR", 7, 3, '/', '[', DEG(-33.8688), DEG(-151.2093), 0, 0, 0, 0, 0, "", -1, 0, 0, 0 };
     n = ub_aprs_info(&q, info); info[n] = 0;
     CHECK(!strcmp((char *)info, "!3352.13S/15112.56W["), "info south/west: %s", info);
     q.has_cse = 1; q.course = 0; q.speed_kn = 5; n = ub_aprs_info(&q, info); info[n] = 0;
@@ -92,6 +93,8 @@ int main(void)
       CHECK(h.bits == 9, "0x7E in data gets one stuffed zero"); }
     CHECK(ub_call_valid("DC7LR") && !ub_call_valid("N0CALL") && !ub_call_valid("") && !ub_call_valid("ABC"), "callsign lockout");
 
+
+    { unsigned bad=0; for(unsigned i=0;i<UB_NSYM;i++){unsigned n=ub_ic_off[i];for(unsigned r=0;r<16;r++){uint32_t b=(ub_ic_mask[i]&(1u<<r))?ub_ic_rows[n++]:0;bad+=(b!=ub_ic_px[i][r]);}} CHECK(!bad,"packed icon bitmaps identical to original (%u mismatches)",bad); }
     /* ---- distance / bearing ---- */
     struct { double a1, o1, a2, o2; } pts[] = { { 51.0200, 4.0400, 51.1199, 4.0488 }, { 51.0200, 4.0400, 51.0204, 4.0405 },
         { 52.52, 13.405, 48.137, 11.575 }, { 0, 0, 0, 1 }, { 51.02, 4.04, 51.0200, 4.0407 } };
@@ -126,7 +129,7 @@ int main(void)
       CHECK(ub_in_zone(&gz, DEG(51.0200), DEG(4.0400)), "zone set from grid JO21AA covers the test point"); }
 
     /* ---- Smart Beaconing ---- */
-    UbBeaconCfg c = { 200, 30, 900, 30, 15 };
+    UbBeaconCfg c = { 200, 30, 900, 30, 15, 0 };
     UbBeaconState s = { 0 };
     int32_t lat0 = DEG(51.05), lon0 = DEG(4.05);
     CHECK(ub_beacon_decide(&c, &s, 1000, lat0, lon0, 0, 0, z, 2) == UB_B_FIRST, "first fix beacons");
@@ -148,7 +151,7 @@ int main(void)
 
     /* ---- v0.46: corner beacons have their own 8 s hold-off, distance/standstill keep the min interval ---- */
     CHECK(UB_CORNER_MIN_S == 8u, "corner hold-off is 8 s");
-    { UbBeaconCfg k = { 300, 30, 0, 30, 15 }; UbBeaconState b = { 0 }; int32_t far = DEG(51.0540);   /* ~444 m north */
+    { UbBeaconCfg k = { 300, 30, 0, 30, 15, 0 }; UbBeaconState b = { 0 }; int32_t far = DEG(51.0540);   /* ~444 m north */
       ub_beacon_sent(&b, 2000, lat0, lon0, 90);
       CHECK(ub_beacon_decide(&k, &b, 2007, lat0, lon0, 50, 135, z, 2) == UB_B_WAIT, "45 deg turn 7 s after a beacon still waits");
       CHECK(ub_beacon_decide(&k, &b, 2008, lat0, lon0, 50, 135, z, 2) == UB_B_CORNER, "corner fires 8 s after a beacon, inside the 30 s min interval");
@@ -211,7 +214,7 @@ int main(void)
     /* ---- flash layout & wear levelling ---- */
     CHECK(UB_SET_BASE >= 0x170000 && UB_SET_BASE + UB_SET_SECT * 4096 <= UB_STAT_BASE && UB_STAT_BASE + UB_STAT_SECT * 4096 <= UB_HIST_BASE
           && UB_HIST_BASE + UB_HIST_SECT * 4096 <= UB_GPX_BASE && UB_GPX_BASE + UB_GPX_SECT * 4096 <= 0x200000, "regions ordered, >= 0x170000, < 2 MB");
-    CHECK(16 + UB_GPX_PER * 16 <= 4096 && UB_GPX_SECT * UB_GPX_PER == 30600, "GPX: 30600 points in 480 KB (v0.42: 8 sectors for extras + route)");
+    CHECK(16 + UB_GPX_PER * 16 <= 4096 && UB_GPX_SECT * UB_GPX_PER == 22185, "GPX: 22185 points in 348 KB (v0.50: 33 sectors for boot image + 8 for extras/route)");
     sim = malloc(sizeof *sim); memset(sim->m, 0xFF, sizeof sim->m); sim->erases = sim->low_writes = 0;
     memset(sim->m, 0x5A, 0x170000);    /* pretend factory data below */
     UbFlash F = { sr, se, sp, 0 };
@@ -242,7 +245,7 @@ int main(void)
     }
     UbGpx G2; ub_gpx_scan(&F, &G2);
     CHECK(G2.head_sect == G.head_sect && G2.head_idx == G.head_idx, "GPX head found after restart");
-    uint32_t gc = ub_gpx_count(&F, &G2); CHECK(gc > 30000 && gc <= 30600, "ring keeps %u of 40000", gc);
+    uint32_t gc = ub_gpx_count(&F, &G2); CHECK(gc > 21800 && gc <= 22185, "ring keeps %u of 40000", gc);
     { UbPoint last; sr(0, UB_GPX_BASE + G2.head_sect * 4096 + 16 + (G2.head_idx - 1) * 16, (uint8_t *)&last, 16); CHECK(last.utc == 1781000000u + 39999, "newest point"); }
     CHECK(sim->low_writes == 0, "never touched below 0x170000");
     { int ok = 1; for (uint32_t a = 0; a < 0x170000; a++) if (sim->m[a] != 0x5A) { ok = 0; break; } CHECK(ok, "factory area unchanged"); }
@@ -283,7 +286,7 @@ int main(void)
     ub_to_grid(DEG(51.0500), DEG(4.0400) + 50000, g); CHECK(!strcmp(g, "JO21BB") || !strcmp(g, "JO21BA"), "moving 5' east -> JO21B? (%s)", g);
     /* ---- settings v2: named zones, defaults, symbols ---- */
     { static UbSettings S2; ub_cfg_defaults(&S2);
-      CHECK(!strcmp(S2.zname[0], "Home") && !strcmp(S2.zname[1], "Work") && S2.cfg_ver == 3 && S2.compass_up == 1 && S2.auto_beacon == 1 && !strcmp(S2.zname34[0], "Zone 3") && !strcmp(S2.zname34[1], "Zone 4"), "default zone names Home / Work / Zone 3 / Zone 4, auto beacon On");
+      CHECK(!strcmp(S2.zname[0], "Home") && !strcmp(S2.zname[1], "Work") && S2.cfg_ver == 5 && S2.compass_up == 1 && S2.auto_beacon == 1 && !strcmp(S2.zname34[0], "Zone 3") && !strcmp(S2.zname34[1], "Zone 4"), "default zone names Home / Work / Zone 3 / Zone 4, auto beacon On");
       CHECK(!strcmp(S2.call, "N0CALL") && S2.tel_cse == 1 && S2.p[0].st == '/' && S2.p[0].sc == '>' && S2.p[3].sc == ';', "defaults: N0CALL, CSE/SPD on, Car, POTA portable");
       ub_zone_name_set(&S2, 2, "Club QTH"); CHECK(!strcmp(ub_zone_name(&S2, 2), "Club QTH"), "free-text name zone 3");
       ub_zone_name_set(&S2, 3, "  Workshop Ost Nord  "); CHECK(!strcmp(S2.zname34[1], "Workshop Ost") && strlen(S2.zname34[1]) <= 12, "trimmed, max 12: '%s'", S2.zname34[1]);
@@ -295,7 +298,7 @@ int main(void)
       CHECK(sizeof(UbSettings) + UB_J_HEAD + 2 <= UB_SET_REC && UB_CFG_V1_SIZE == 260, "v2 settings fit a 512-byte record; v1 prefix 260");
       int ok = 1; for (uint32_t i = 0; i < UB_NSYM; i++) if (ub_sym_index(ub_sym_tab[i][0], ub_sym_tab[i][1]) != i) ok = 0;
       CHECK(ok && UB_NSYM == 12 && ub_sym_index('/', 'O') == 9 && ub_sym_index('/', '[') == 6 && ub_sym_index('\\', 'x') == 0, "APRS symbol table");
-      /* official APRS sprites (ub_icons.h, generated from the aprs.fi / how.aprs.works set) */
+      /* original CC0-1.0 APRS sprites (ub_icons.h, generated by tools/gen_aprs_icons.py + tools/mkicons.py) */
       int vis = 1, upright = 1, pal = 1, used = 1;
       for (uint32_t i = 0; i < UB_NSYM; i++) {
           uint32_t n = 0, top = 99, bot = 0, seen = 0;
@@ -307,15 +310,15 @@ int main(void)
           for (uint32_t k = 0; k < 6; k++) if ((ub_ic_pal[i][k] >> 5) == 1u) pal = 0;   /* never a firmware palette number */
           (void)top;
       }
-      CHECK(UB_IC_FROM_OFFICIAL_SET && vis && used, "12 official APRS sprites, each a visible multi-colour pictogram");
-      CHECK(upright, "official sprites upright and bottom-aligned");
+      CHECK(UB_IC_CUSTOM_SET && vis && used, "12 original CC0-1.0 APRS sprites, each a visible multi-colour pictogram");
+      CHECK(upright, "APRS sprites upright and bottom-aligned");
       CHECK(pal, "sprite colours are plain RGB565 (no clash with palette numbers 0x20-0x3F)");
       { int lift = 1; for (uint32_t i = 0; i < UB_NSYM; i++) for (uint32_t k = 0; k < 3; k++) { uint32_t c = ub_ic_pal[i][k];
           uint32_t l = (77u * (((c >> 11) & 31u) << 3) + 150u * (((c >> 5) & 63u) << 2) + 29u * ((c & 31u) << 3)) >> 8;
           uint32_t mx = ((c >> 11) & 31u) << 3; if ((((c >> 5) & 63u) << 2) > mx) mx = ((c >> 5) & 63u) << 2; if (((c & 31u) << 3) > mx) mx = (c & 31u) << 3;
           if (mx < 60 && l < 40) lift = 0; }
         CHECK(lift, "dark-theme sprite colours lifted (no black-on-black outlines)"); }
-      CHECK(ub_ic_pal[ub_sym_index('/', '>')][5] != 0 && ub_ic_px[ub_sym_index('/', 'O')][0] != 0, "car keeps its official red body, balloon reaches the top row"); }
+      CHECK(ub_ic_pal[ub_sym_index('/', '>')][5] != 0 && ub_ic_px[ub_sym_index('/', 'O')][0] != 0, "car keeps its red body, balloon reaches the top row"); }
     /* ---- config migration v1 -> v2 through the real journal (flash >= 0x170000) ---- */
     { typedef struct { char name[8]; char st, sc; uint8_t ssid, radius_i, power, pad; char comment[36]; } P1;
       typedef struct { int32_t lat, lon; uint8_t radius_i, set, pad[2]; } Z1;
@@ -331,10 +334,10 @@ int main(void)
       UbJournal JL = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 };
       CHECK(ub_cfg_load(&F, &JL, &S3) == 1, "v1 config found and migrated");
       CHECK(!strcmp(S3.call, "DC7LR") && S3.tz_half == 2 && S3.z[0].set == 1 && S3.z[0].lat == DEG(51.02) && S3.z[0].radius_i == 2, "v1 values kept");
-      CHECK(!strcmp(S3.zname[0], "Home") && !strcmp(S3.zname[1], "Work") && S3.cfg_ver == 3 && S3.p[3].sc == ';' && S3.auto_beacon == 1 && !S3.z34[0].set && !S3.z34[1].set, "v3 fields added (auto beacon On, zones 3/4 Off), HT -> Portable");
+      CHECK(!strcmp(S3.zname[0], "Home") && !strcmp(S3.zname[1], "Work") && S3.cfg_ver == 5 && S3.p[3].sc == ';' && S3.auto_beacon == 1 && !S3.z34[0].set && !S3.z34[1].set, "v3 fields added (auto beacon On, zones 3/4 Off), HT -> Portable");
       ub_zone_name_set(&S3, 2, "BUERO"); JL.ver = UB_CFG_VER; ub_j_save(&F, &JL, &S3, sizeof S3);
       UbJournal JR = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 }; static UbSettings S4;
-      CHECK(ub_cfg_load(&F, &JR, &S4) == 3 && !strcmp(S4.zname34[0], "BUERO") && !strcmp(S4.call, "DC7LR"), "v3 config reloads with named zone 3");
+      CHECK(ub_cfg_load(&F, &JR, &S4) == 5 && !strcmp(S4.zname34[0], "BUERO") && !strcmp(S4.call, "DC7LR"), "v4 config reloads with named zone 3");
       for (uint32_t a = UB_SET_BASE; a < UB_SET_BASE + UB_SET_SECT * 4096; a += 4096) se(0, a);
       UbJournal JE = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 };
       CHECK(ub_cfg_load(&F, &JE, &S4) == 0 && !strcmp(S4.call, "N0CALL") && JE.ver == UB_CFG_VER, "empty flash -> defaults");
@@ -393,7 +396,7 @@ int main(void)
         CHECK(ok, "altitude help lines <= 27 chars");
         CHECK(strstr(ub_alt_help(0, 1), " m") && !strstr(ub_alt_help(0, 1), "Screen: ft") && strstr(ub_alt_help(1, 1), "Screen: ft") && strstr(ub_alt_help(0, 1), "/A=") && strstr(ub_alt_help(1, 1), "/A=") && strstr(ub_alt_help(1, 1), "ft"), "altitude help follows the active unit: '%s' / '%s'", ub_alt_help(0, 1), ub_alt_help(1, 1)); }
       /* APRS RF packet stays in feet and knots whatever the screen units are */
-      UbPos ap = { "DC7LR", 9, 0, '/', '>', DEG(51.05), DEG(4.05), 1, 90, 36, 1, (int32_t)ub_ft(523), "", -1, 0 }; uint8_t ib[128]; uint32_t in2 = ub_aprs_info(&ap, ib); ib[in2] = 0;
+      UbPos ap = { "DC7LR", 9, 0, '/', '>', DEG(51.05), DEG(4.05), 1, 90, 36, 1, (int32_t)ub_ft(523), "", -1, 0, 0, 0 }; uint8_t ib[128]; uint32_t in2 = ub_aprs_info(&ap, ib); ib[in2] = 0;
       CHECK(strstr((char *)ib, "/A=001716") && strstr((char *)ib, ">090/036"), "RF packet: /A= feet (001716) and CSE/SPD knots: %s", ib); }
     /* ---- Units persisted in config; migration keeps callsign, defaults Metric ---- */
     { static UbSettings U; ub_cfg_defaults(&U); CHECK(U.imperial == 0, "default Metric");
@@ -402,9 +405,9 @@ int main(void)
       UbJournal JU = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, UB_CFG_VER, 0, 0, 0 };
       CHECK(ub_j_save(&F, &JU, &U, sizeof U), "save Imperial");
       UbJournal JV = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 }; static UbSettings V;
-      CHECK(ub_cfg_load(&F, &JV, &V) == 3 && V.imperial == 1 && !strcmp(V.call, "DC7LR"), "Imperial survives a reload");
+      CHECK(ub_cfg_load(&F, &JV, &V) == 5 && V.imperial == 1 && !strcmp(V.call, "DC7LR"), "Imperial survives a reload");
       U.imperial = 7; U.stand_i = 200; ub_j_save(&F, &JU, &U, sizeof U); JV.found = 0; JV.ver = 1;
-      CHECK(ub_cfg_load(&F, &JV, &V) == 3 && V.imperial == 0 && V.stand_i == 2, "corrupt units / standstill index sanitised");
+      CHECK(ub_cfg_load(&F, &JV, &V) == 5 && V.imperial == 0 && V.stand_i == 2, "corrupt units / standstill index sanitised");
       /* v1 record: struct prefix with imperial=0 (never set) -> Metric, callsign kept */
       for (uint32_t a2 = UB_SET_BASE; a2 < UB_SET_BASE + UB_SET_SECT * 4096; a2 += 4096) se(0, a2);
       static UbSettings O; ub_cfg_defaults(&O); strcpy(O.call, "DC7LR"); O.imperial = 0; O.stand_i = 3;
@@ -419,7 +422,7 @@ int main(void)
       CHECK(UB_STAND_S(11) == 86400u && UB_STAND_S(4) == 7200u && UB_STAND_S(3) == 3600u && UB_STAND_S(0) == 0u && UB_STAND_S(12) == 0u, "24 h = 86400 s (no 16-bit overflow)");
       CHECK(sizeof(((UbBeaconCfg *)0)->standstill_s) == 4, "standstill_s is 32 bit");
       CHECK(65535u < 86400u && (uint16_t)86400u != 86400u, "a 16-bit field would overflow");
-      UbBeaconCfg bc = { 200, 30, UB_STAND_S(11), 30, 15 }; UbBeaconState bs = { 0 }; UbZone nz[1] = { { 0, 0, 0 } };
+      UbBeaconCfg bc = { 200, 30, UB_STAND_S(11), 30, 15, 0 }; UbBeaconState bs = { 0 }; UbZone nz[1] = { { 0, 0, 0 } };
       int32_t la0 = DEG(51.05), lo0 = DEG(4.05);
       ub_beacon_sent(&bs, 1000, la0, lo0, 90);
       CHECK(ub_beacon_decide(&bc, &bs, 1000 + 86399u, la0, lo0, 0, 90, nz, 1) == UB_B_NONE, "24 h: not yet after 86399 s");
@@ -438,7 +441,7 @@ int main(void)
           for (uint32_t a2 = UB_SET_BASE; a2 < UB_SET_BASE + UB_SET_SECT * 4096; a2 += 4096) se(0, a2);
           UbJournal JQ = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, UB_CFG_VER, 0, 0, 0 }; ub_j_save(&F, &JQ, &Q, sizeof Q);
           UbJournal JR2 = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 };
-          if (ub_cfg_load(&F, &JR2, &R2) != 3 || R2.stand_i != i) pok = 0;
+          if (ub_cfg_load(&F, &JR2, &R2) != 5 || R2.stand_i != i) pok = 0;
       }
       CHECK(pok && sim->low_writes == 0, "every standstill index persists; flash >= 0x170000 only"); }
 
@@ -476,7 +479,7 @@ int main(void)
       static UbSettings Z; ub_cfg_defaults(&Z); UbZone zz[4];
       ub_zone(&Z, 3)->lat = DEG(51.05); ub_zone(&Z, 3)->lon = DEG(4.04); ub_zone(&Z, 3)->set = 1; ub_zone(&Z, 3)->radius_i = 2;
       CHECK(ub_cfg_zones(&Z, zz) == 4 && zz[3].radius_m == 500 && zz[0].radius_m == 0 && zz[2].radius_m == 0, "4 runtime zones, zone 4 = 500 m");
-      UbBeaconCfg bc4 = { 100, 60, 1800, 30, 15 }; UbBeaconState bs4; memset(&bs4, 0, sizeof bs4);
+      UbBeaconCfg bc4 = { 100, 60, 1800, 30, 15, 0 }; UbBeaconState bs4; memset(&bs4, 0, sizeof bs4);
       CHECK(ub_beacon_decide(&bc4, &bs4, 1000, DEG(51.05) + 500, DEG(4.04), 30, 90, zz, 4) == UB_B_QUIET, "zone 4 suppresses auto beacons (QUIET ZONE)");
       for (uint32_t zi = 0; zi < 3; zi++) { static UbSettings Y; ub_cfg_defaults(&Y); ub_zone(&Y, zi)->lat = DEG(51.05); ub_zone(&Y, zi)->lon = DEG(4.04); ub_zone(&Y, zi)->set = 1; ub_zone(&Y, zi)->radius_i = 1;
           UbZone yz[4]; ub_cfg_zones(&Y, yz); UbBeaconState b2; memset(&b2, 0, sizeof b2);
@@ -495,14 +498,14 @@ int main(void)
       CHECK(ub_cfg_load(&F, &JX, &M) == 2, "v2 config found and migrated");
       CHECK(!strcmp(M.call, "DC7LR") && M.imperial == 1 && M.stand_i == 9 && M.z[0].set && M.z[0].lat == DEG(51.02) && M.z[0].radius_i == 3 && M.z[1].set && M.z[1].radius_i == 1, "v2 -> v3 keeps callsign, units, standstill, Home/Work");
       CHECK(M.auto_beacon == 1 && !M.z34[0].set && !M.z34[1].set && M.z34[0].radius_i == 0 && !strcmp(ub_zone_name(&M, 2), "Zone 3") && !strcmp(ub_zone_name(&M, 3), "Zone 4"), "v2 -> v3: auto beacon On, zones 3/4 Off with default names");
-      CHECK(!strcmp(ub_zone_name(&M, 0), "Home") && !strcmp(ub_zone_name(&M, 1), "Work") && M.cfg_ver == 3, "Home/Work fixed names after migration");
+      CHECK(!strcmp(ub_zone_name(&M, 0), "Home") && !strcmp(ub_zone_name(&M, 1), "Work") && M.cfg_ver == 5, "Home/Work fixed names after migration");
       UbJournal JY = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 }; static UbSettings M2;
-      CHECK(ub_cfg_load(&F, &JY, &M2) == 3 && M2.z[0].radius_i == 3, "migrated config was saved as v3");
+      CHECK(ub_cfg_load(&F, &JY, &M2) == 5 && M2.z[0].radius_i == 3, "migrated config was saved as v4");
       M2.auto_beacon = 0; ub_zone_name_set(&M2, 3, "Camp"); ub_zone(&M2, 3)->set = 1; ub_zone(&M2, 3)->radius_i = 4; JY.ver = UB_CFG_VER; ub_j_save(&F, &JY, &M2, sizeof M2);
       UbJournal JZ = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 }; static UbSettings M3;
-      CHECK(ub_cfg_load(&F, &JZ, &M3) == 3 && M3.auto_beacon == 0 && !strcmp(ub_zone_name(&M3, 3), "Camp") && M3.z34[1].radius_i == 4, "auto beacon Off + zone 4 name persist");
+      CHECK(ub_cfg_load(&F, &JZ, &M3) == 5 && M3.auto_beacon == 0 && !strcmp(ub_zone_name(&M3, 3), "Camp") && M3.z34[1].radius_i == 4, "auto beacon Off + zone 4 name persist");
       M3.auto_beacon = 9; M3.z34[0].radius_i = 77; ub_cfg_sanitize(&M3); CHECK(M3.auto_beacon == 1 && M3.z34[0].radius_i == 0, "corrupt auto beacon / zone radius sanitised");
-      CHECK(sizeof(UbSettings) == 340 && sizeof(UbSettings) + UB_J_HEAD + 2 <= UB_SET_REC, "v3 settings (340 B) fit a 512-byte record");
+      CHECK(sizeof(UbSettings) == 488 && sizeof(UbSettings) + UB_J_HEAD + 2 <= UB_SET_REC, "v5 settings (488 B) fit a 512-byte record");
       CHECK(sim->low_writes == 0, "v0.3 settings never wrote below 0x170000"); }
     /* ================= v0.3: offline map packs (UBM3) ================= */
     { CHECK(ub_map_region(54776) == 55296 && ub_map_region(55296) == 55296 && ub_map_region(1) == 2048, "map area = firmware rounded up to 2 KB");
@@ -538,7 +541,7 @@ int main(void)
           buf[0] = 'U'; CHECK(!ub_map_parse(buf, n - 4, &m), "%s: truncated pack rejected", files[k]);
       }
       /* 4 packs concatenated + 0xFF erased tail: scan finds exactly 4 */
-      { static uint8_t reg[65536]; uint32_t o = 0; memset(reg, 0xFF, sizeof reg); static const char *const four[4] = { "s09_t4", "s08_t4", "s05_t4", "s03_t4" };
+      { static uint8_t reg[65536]; uint32_t o = 0; memset(sim->m, 0xFF, sizeof sim->m); static const char *const four[4] = { "s09_t4", "s08_t4", "s05_t4", "s03_t4" };
         for (uint32_t k = 0; k < 4; k++) { char pth[64]; snprintf(pth, sizeof pth, "../mapdata/packs/%s.ubm", four[k]); FILE *f = fopen(pth, "rb"); if (f) { o += (uint32_t)fread(reg + o, 1, sizeof reg - o, f); fclose(f); } }
         UbMap ms[4]; uint32_t n = ub_map_scan(reg, sizeof reg, ms, 4);
         CHECK(n == 4 && ms[0].region == 9 && ms[3].region == 3 && o <= ub_map_free((uint32_t)fwn), "4 Tier-4 states scan in order and fit (%u bytes)", o);
@@ -631,12 +634,17 @@ int main(void)
       CHECK(ub_sun_times(0, 3600, la, lo, &r, &s) == 0 && r == UB_SUN_NONE && s == UB_SUN_NONE, "no time: --:-- fallback");
       { UbClock c; memset(&c, 0, sizeof c); ub_clk_ble(&c, dec, 10); CHECK(ub_sun_times(ub_clk_now(&c, 70), 3600, la, lo, &r, &s) == 1, "sunrise/sunset from the BLE-synced clock (indoors)"); } }
     { UbSettings s; ub_cfg_defaults(&s); uint8_t v[8]; struct { uint32_t id; uint8_t good, bad; } t[] = {
-        { UB_BS_BATT, 1, 2 }, { UB_BS_TELCSE, 1, 2 }, { UB_BS_TELALT, 0, 3 }, { UB_BS_RADIUS, 5, 6 }, { UB_BS_MINIV, 1, 2 }, { UB_BS_STAND, 11, 12 }, { UB_BS_CDEG, 45, 44 },
+        { UB_BS_BATT, 1, 2 }, { UB_BS_TELCSE, 1, 2 }, { UB_BS_TELALT, 0, 3 }, { UB_BS_RADIUS, 5, 6 }, { UB_BS_MINIV, 3, 4 }, { UB_BS_STAND, 11, 12 }, { UB_BS_CDEG, 45, 44 },
         { UB_BS_CKMH, 25, 27 }, { UB_BS_CSMA, 0, 2 }, { UB_BS_TXD, 2, 3 }, { UB_BS_COMPASS, 1, 2 }, { UB_BS_DISP, 4, 5 }, { UB_BS_BRIGHT, 70, 75 }, { UB_BS_TZ, 28, 29 },
         { UB_BS_H12, 1, 2 }, { UB_BS_LOWB, 66, 75 }, { UB_BS_ECO, 1, 2 }, { UB_BS_GPX, 0, 2 }, { UB_BS_KEYLOCK, 1, 2 } }; int ok = 1;
       for (uint32_t k = 0; k < sizeof t / sizeof t[0]; k++) { v[0] = t[k].good; if (!ub_ble_set(&s, t[k].id, v, 1)) { ok = 0; printf("  id %u good refused\n", t[k].id); } v[0] = t[k].bad; if (ub_ble_set(&s, t[k].id, v, 1)) { ok = 0; printf("  id %u bad taken\n", t[k].id); } }
       CHECK(ok && s.stand_i == 11 && s.corner_deg == 45 && s.bright == 70 && s.tz_half == 28 && s.lowbatt_dv == 66 && s.disp_i == 4 && s.keylock == 1, "every v0.41 BLE setting: valid value applied, invalid refused");
       v[0] = (uint8_t)(int8_t)-24; CHECK(ub_ble_set(&s, UB_BS_TZ, v, 1) && s.tz_half == -24, "time zone UTC-12 over BLE");
+      { const uint8_t name[] = {'Z','u',' ','F','u',0x86};
+        CHECK(ub_ble_set(&s, UB_BS_PNAME, name, sizeof name) && !memcmp(s.p[s.prof].name,name,sizeof name), "profile name internal umlaut roundtrip");
+        CHECK(!ub_ble_set(&s, UB_BS_COMMENT,name,sizeof name), "APRS comment still rejects internal umlauts");
+        const uint8_t bad[] = {0x87}; CHECK(!ub_ble_set(&s, UB_BS_PNAME,bad,1), "profile rejects unsupported codes");
+        const uint8_t ctl[] = {0x7f}; CHECK(!ub_ble_set(&s, UB_BS_PNAME,ctl,1), "profile rejects DEL"); }
       CHECK(ub_ble_set(&s, UB_BS_PNAME, (const uint8_t *)"Bike", 4) && !strcmp(s.p[s.prof].name, "Bike") && !ub_ble_set(&s, UB_BS_PNAME, (const uint8_t *)"TooLongX", 8), "profile name (max 7) over BLE"); }
 
 
@@ -652,7 +660,7 @@ int main(void)
       double crs = (o[11]-33) * 4.0, spd = pow(1.08, o[12]-33) - 1;
       CHECK(fabs(lat - 49.5) < 1e-4 && fabs(lon + 72.75) < 1e-4 && crs == 88 && fabs(spd - 36.2) < 0.1, "compressed decodes back: %.5f %.5f %g deg %.1f kn", lat, lon, crs, spd);
       p.has_alt = 1; p.alt_ft = 1716; p.comment = "hi"; p.batt_dv = 74; n = ub_aprs_info(&p, o); o[n] = 0;
-      CHECK(!strcmp((char *)o + 14, "/A=001716hi 7.4V"), "compressed keeps /A= altitude, comment, battery (%s)", o + 14);
+      CHECK(!strcmp((char *)o + 14, "hi/A=001716 7.4V"), "compressed keeps comment before /A= altitude and battery (%s)", o + 14);
       p.has_cse = 0; n = ub_aprs_info(&p, o); CHECK(o[11] == ' ', "no course: cs byte = space"); }
     { UbPos p; memset(&p, 0, sizeof p); memcpy(p.call, "DC0AB", 6); p.sym_table = '/'; p.sym_code = '>'; p.lat = DEG(33 + 25.64/60); p.lon = DEG(-(112 + 7.74/60));
       p.has_cse = 1; p.course = 251; p.speed_kn = 20; p.has_alt = 1; p.alt_ft = 200 * 3281 / 1000 + 1; p.batt_dv = -1; p.comment = "x"; p.fmt = UB_FMT_MICE;
@@ -694,7 +702,7 @@ int main(void)
       CHECK(!ub_ext_set(&e, UB_BS_TARGET, (const uint8_t *)"JO21A", 5) && !strcmp(e.tgt, "JO21AB12CD"), "bad target refused, old kept");
       CHECK(ub_ext_set(&e, UB_BS_TARGET, v, 0) && !e.tgt_set, "empty target clears it");
       { uint8_t fl[0x2000]; memset(fl, 0xFF, sizeof fl); (void)fl; } }
-    { CHECK(UB_EXT_BASE >= UB_FLASH_MIN && UB_GPX_BASE + UB_GPX_SECT * UB_SECTOR == UB_EXT_BASE && UB_EXT_BASE + UB_EXT_SECT * UB_SECTOR == UB_RT_BASE && UB_RT_BASE + UB_RT_SIZE == UB_FLASH_END, "v0.42 layout: GPX ring 120 sectors, extras, route end at 2 MB, all >= 0x170000");
+    { CHECK(UB_EXT_BASE >= UB_FLASH_MIN && UB_GPX_BASE + UB_GPX_SECT * UB_SECTOR == UB_BOOT_BASE && UB_BOOT_BASE + UB_BOOT_SIZE == UB_EXT_BASE && UB_EXT_BASE + UB_EXT_SECT * UB_SECTOR == UB_RT_BASE && UB_RT_BASE + UB_RT_SIZE == UB_FLASH_END, "v0.50 layout: GPX 87 + boot img 33 + extras 2 + route 6 = 2 MB");
       CHECK(UB_RT_MAXPTS == 3070, "route holds 3070 points");
       uint8_t h[16]; UbRoute r; ub_rt_mkhdr(1234, 0xBEEF, h); CHECK(ub_rt_hdr(h, &r) && r.n == 1234 && r.crc == 0xBEEF, "route header round trip");
       ub_rt_mkhdr(1, 0, h); CHECK(!ub_rt_hdr(h, &r), "route of 1 point refused"); ub_rt_mkhdr(5000, 0, h); CHECK(!ub_rt_hdr(h, &r), "route above 3070 points refused");
@@ -708,7 +716,7 @@ int main(void)
       CHECK(138 + 90 <= 230 && 202 + 24 <= 226, "profile box x 138..227, y 202..225 inside the margin, below TRIP, above TIME"); }
     /* ---- v0.44: FM frequency + presets in the extras record, knob setting in a former pad byte ---- */
     { CHECK(sizeof(UbExtra) == 32u && offsetof(UbExtra, fm_f) == 22u && offsetof(UbExtra, fm_pre) == 24u, "UbExtra stays 32 bytes, FM fields in the old pad");
-      CHECK(sizeof(UbSettings) == 340u, "UbSettings stays 340 bytes with knob_off");
+      CHECK(sizeof(UbSettings) == 488u && UB_CFG_V4_SIZE == 460u && UB_CFG_V3_SIZE == 340u, "UbSettings v5 is 488 bytes with 460-byte v4 and 340-byte v3 prefix");
       static UbExtra X, Y; ub_ext_defaults(&X);
       CHECK(X.fm_f == 0 && X.fm_pre[0] == 0 && X.fm_pre[3] == 0, "extras defaults: no FM frequency (100.0 MHz used), presets empty");
       X.fm_f = 1035; X.fm_pre[0] = 945; X.fm_pre[3] = 1080;
@@ -722,7 +730,7 @@ int main(void)
       for (uint32_t a2 = UB_SET_BASE; a2 < UB_SET_BASE + UB_SET_SECT * 4096; a2 += 4096) se(0, a2);
       UbJournal JK = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, UB_CFG_VER, 0, 0, 0 }; ub_j_save(&F, &JK, &K, sizeof K);
       UbJournal JL2 = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 }; static UbSettings K2;
-      CHECK(ub_cfg_load(&F, &JL2, &K2) == 3 && K2.knob_off == 1, "knob Off survives a reload"); }
+      CHECK(ub_cfg_load(&F, &JL2, &K2) == 5 && K2.knob_off == 1, "knob Off survives a reload"); }
     /* ---- v0.45: 10-character locator, altitude smoothing, distance filter ---- */
     { char g10[11]; int32_t la, lo; uint32_t bad = 0;
       ub_to_grid10(DEG(51.0625), DEG(4.0417), g10); CHECK(strlen(g10) == 10 && !strncmp(g10, "JO21AB", 6), "10-char locator %s", g10);
@@ -748,6 +756,228 @@ int main(void)
       UbTrip t5; ub_trip_reset(&t5, 1000);
       for (int k = 0; k < 100; k++) ub_trip_update(&t5, DEG(51.05) + k * 9, DEG(4.05), 1, 20, 1, 500);
       CHECK(t5.dist_m >= 100 && t5.dist_m <= 170, "slow walk (2 km/h) still counted, in 60 m steps: %u m", t5.dist_m); }
+
+    /* ---- v0.50: geoid, 8-char grid, QSY, Status/Object/Telemetry, Mic-E, PropPath, Timeslot, Speedo auto-scale, BootImg, v3->v4 migration ---- */
+    {
+        char g8[9]; ub_to_grid8(DEG(48.3705), DEG(10.8978), g8);
+        CHECK(strlen(g8) == 8 && !strncmp(g8, "JN58", 4), "8-char Maidenhead locator (%s)", g8);
+
+        int32_t g_de = ub_geoid_m(DEG(48.37), DEG(10.90));
+        CHECK(g_de >= 42 && g_de <= 52, "geoid South Germany ~47 m (got %d)", g_de);
+        CHECK(ub_alt_geoid(547, DEG(48.37), DEG(10.90), 0, -47, 0) == 547 - g_de, "geoid auto subtracts model when NMEA geoid absent");
+        CHECK(ub_alt_geoid(500, DEG(48.37), DEG(10.90), 0, -47, 1) == 500, "geoid auto trusts NMEA when present");
+        CHECK(ub_alt_geoid(547, DEG(48.37), DEG(10.90), 1, -47, 0) == 500, "geoid manual offset -47 m");
+        CHECK(ub_alt_geoid(547, DEG(48.37), DEG(10.90), 2, -47, 0) == 547, "geoid off returns raw");
+
+        char qb[32];
+        ub_qsy_fmt(14545000u, 0, 0, qb); CHECK(!strcmp(qb, "145.450MHz"), "QSY simplex (%s)", qb);
+        ub_qsy_fmt(14545000u, 18, 1, qb); CHECK(!strcmp(qb, "145.450MHz T123 -060"), "QSY tone+offset (%s)", qb);
+        ub_qsy_fmt(43920000u, 8, 3, qb); CHECK(!strcmp(qb, "439.200MHz T088 -760"), "QSY 70cm truncates 88.5->T088 (%s)", qb);
+        ub_qsy_fmt(14560000u, 2, 1, qb); CHECK(!strcmp(qb, "145.600MHz T071 -060"), "QSY truncates 71.9->T071 (%s)", qb);
+
+        uint8_t fr[180]; uint32_t fn;
+        fn = ub_aprs_status_frame("DC7LR", 9, 0, "POTA DE-0123", fr);
+        CHECK(fn > 30 && ub_fcs(fr, fn - 2) == (uint16_t)(fr[fn - 2] | (fr[fn - 1] << 8)), "APRS status frame valid FCS");
+        fn = ub_aprs_object_frame("DC7LR", 9, 0, "DE-0123", 1734868800u, DEG(48.37), DEG(10.90), '/', ';', "POTA Park", fr);
+        CHECK(fn > 50 && ub_fcs(fr, fn - 2) == (uint16_t)(fr[fn - 2] | (fr[fn - 1] << 8)), "APRS object frame valid FCS");
+        fn = ub_aprs_telem_frame("DC7LR", 9, 0, 42, 198, 9, 150, 85, 12, 0xA0, fr);
+        CHECK(fn > 40 && ub_fcs(fr, fn - 2) == (uint16_t)(fr[fn - 2] | (fr[fn - 1] << 8)), "APRS telemetry frame valid FCS");
+        for (uint32_t k = 0; k < 3; k++) {
+            fn = ub_aprs_telem_meta("DC7LR", 9, 0, k, fr);
+            CHECK(fn > 40 && ub_fcs(fr, fn - 2) == (uint16_t)(fr[fn - 2] | (fr[fn - 1] << 8)), "APRS telemetry meta %u valid FCS", k);
+        }
+
+        /* Mic-E emergency message bits (0,0,0 -> all digits '0'..'9') */
+        UbPos em; memset(&em, 0, sizeof em); memcpy(em.call, "DC7LR", 6); em.lat = DEG(48.37); em.lon = DEG(10.90); em.fmt = UB_FMT_MICE; em.mice_msg = 7;
+        char md[7]; ub_mice_dest(&em, md);
+        CHECK(md[0] >= '0' && md[0] <= '9' && md[1] >= '0' && md[1] <= '9' && md[2] >= '0' && md[2] <= '9', "Mic-E Emergency encodes 0,0,0 (%s)", md);
+
+        /* Proportional pathing & timeslot */
+        CHECK(ub_prop_path(0, 0) == 0 && ub_prop_path(0, 1) == 3 && ub_prop_path(0, 2) == 1 && ub_prop_path(0, 3) == 3, "Proportional pathing 2-hop cycle");
+        CHECK(ub_timeslot_ok(1000, 0) == 1 && ub_timeslot_ok(120, 1) == 1 && ub_timeslot_ok(125, 1) == 0 && ub_timeslot_ok(135, 16) == 1, "Timeslot window");
+
+        /* Smooth auto-scaling speedo: 0-60 / 0-140 / 0-260 with 30 s downscale hold */
+        UbSpeedoScale sc; memset(&sc, 0, sizeof sc);
+        CHECK(ub_speedo_max(sc.range, 0) == 60, "speedo starts 0-60");
+        ub_speedo_tick(&sc, 560, 0); CHECK(sc.range == 1 && ub_speedo_max(sc.range, 0) == 140, "speedo upscales to 0-140 at 56 km/h");
+        ub_speedo_tick(&sc, 1300, 0); CHECK(sc.range == 2 && ub_speedo_max(sc.range, 0) == 260, "speedo upscales to 0-260 at 130 km/h");
+        for (int s = 0; s < 29; s++) ub_speedo_tick(&sc, 800, 0);
+        CHECK(sc.range == 2, "speedo holds 0-260 for 29 s below 95 km/h");
+        ub_speedo_tick(&sc, 800, 0); CHECK(sc.range == 1, "speedo downscales to 0-140 after 30 s below 95 km/h");
+        for (int s = 0; s < 15; s++) ub_speedo_tick(&sc, 300, 0);
+        ub_speedo_tick(&sc, 450, 0); /* reset timer */
+        for (int s = 0; s < 29; s++) ub_speedo_tick(&sc, 300, 0);
+        CHECK(sc.range == 1, "speedo hold timer resets on brief acceleration");
+        ub_speedo_tick(&sc, 300, 0); CHECK(sc.range == 0, "speedo downscales to 0-60 after 30 s below 40 km/h");
+
+        /* Boot image header & write bounds */
+        uint8_t bh[16]; UbBootHdr b; ub_boot_mkhdr(220, 300, 1, 0x1234, bh);
+        CHECK(ub_boot_hdr(bh, &b) && b.w == 220 && b.h == 300 && b.flags == 1 && b.crc == 0x1234, "boot image header roundtrip");
+        CHECK(ub_boot_write_ok(0, 256) && ub_boot_write_ok(UB_BOOT_SIZE - 256, 256) && !ub_boot_write_ok(UB_BOOT_SIZE - 128, 256) && !ub_boot_write_ok(200, 100), "boot image page bounds");
+
+        /* v3 -> v4 settings migration */
+        memset(sim->m, 0xFF, sizeof sim->m);
+        static UbSettings V3, V4; ub_cfg_defaults(&V3); strcpy(V3.call, "DC7LR"); V3.auto_beacon = 0; V3.cfg_ver = 3;
+        UbJournal J3 = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 3, 0, 0, 0 };
+        CHECK(ub_j_save(&F, &J3, &V3, UB_CFG_V3_SIZE), "v3 record saved");
+        UbJournal J4 = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 };
+        CHECK(ub_cfg_load(&F, &J4, &V4) == 3 && !strcmp(V4.call, "DC7LR") && V4.auto_beacon == 0 && V4.boot_s == 3 && V4.geoid_off == -47 && V4.cfg_ver == 5, "v3 -> v5 migration keeps callsign/auto_beacon + sets v4 defaults");
+    }
+
+    /* ---- v0.50.1 bugfix tests (#3, #5, #6, #14, #17) ---- */
+    {
+        /* #3: Privacy zone hysteresis (30 m exit margin) */
+        UbZone hz[1] = { { DEG(48.37), DEG(10.89), 250 } };
+        int32_t lat_240 = DEG(48.37) + 1300; /* ~241 m: inside */
+        int32_t lat_260 = DEG(48.37) + 1400; /* ~259 m: outside radius, inside hysteresis */
+        int32_t lat_290 = DEG(48.37) + 1600; /* ~296 m: outside radius + 30 m */
+        CHECK(ub_in_zone_hyst(hz, 1, lat_240, DEG(10.89), 0) == 1, "v0.50.1 #3: enters zone at 241 m");
+        CHECK(ub_in_zone_hyst(hz, 1, lat_260, DEG(10.89), 0) == 0, "v0.50.1 #3: not in zone at 259 m when outside");
+        CHECK(ub_in_zone_hyst(hz, 1, lat_260, DEG(10.89), 1) == 1, "v0.50.1 #3: stays in zone at 259 m with hysteresis");
+        CHECK(ub_in_zone_hyst(hz, 1, lat_290, DEG(10.89), 1) == 0, "v0.50.1 #3: exits zone at 296 m (> 250+30 m)");
+
+        /* #6: QSY frequency at start of comment BEFORE /A= in uncompressed & compressed, /A= never truncated */
+        UbPos qp; memset(&qp, 0, sizeof qp);
+        memcpy(qp.call, "DC7LR", 6); qp.sym_table = '/'; qp.sym_code = '>';
+        qp.lat = DEG(48.37); qp.lon = DEG(10.89); qp.has_cse = 1; qp.course = 90; qp.speed_kn = 30;
+        qp.has_alt = 1; qp.alt_ft = 1640; qp.batt_dv = 73;
+        qp.comment = "145.450MHz T088 -060 12345678901234567890123456789012345";
+        uint8_t o1[128], o2[128];
+        qp.fmt = UB_FMT_PLAIN; uint32_t l1 = ub_aprs_info(&qp, o1); o1[l1] = 0;
+        qp.fmt = UB_FMT_COMP;  uint32_t l2 = ub_aprs_info(&qp, o2); o2[l2] = 0;
+        char *q1 = strstr((char *)o1, "145.450MHz"), *a1 = strstr((char *)o1, "/A=001640");
+        char *q2 = strstr((char *)o2, "145.450MHz"), *a2 = strstr((char *)o2, "/A=001640");
+        CHECK(q1 && a1 && q1 < a1, "v0.50.1 #6: uncompressed QSY before /A= (%s)", o1);
+        CHECK(q2 && a2 && q2 < a2, "v0.50.1 #6: compressed QSY before /A= (%s)", o2);
+        CHECK(ub_comment_max(UB_FMT_PLAIN, 1, 1, 21) == 23, "v0.50.1 #6: plain+cse+alt+21B QSY leaves 23 comment chars (%u)", ub_comment_max(UB_FMT_PLAIN, 1, 1, 21));
+        CHECK(ub_comment_max(UB_FMT_MICE, 1, 1, 0) == 35, "v0.50.1 #6: Mic-E without QSY allows full 35 chars");
+
+        /* #17: Telemetry UNIT packet has no wrong 'x10' for HDOP */
+        uint8_t tf[128]; uint32_t tn = ub_aprs_telem_meta("DC7LR", 7, 0, 1, tf);
+        tf[tn - 2] = 0;
+        const char *u = strstr((char *)tf, "UNIT.");
+        CHECK(u && !strcmp(u, "UNIT.V,Sat,m,kmh,"), "v0.50.1 #17: telemetry UNIT omits x10 (%s)", u ? u : "null");
+
+#ifdef UB_LANG_DE
+        /* German build migrates untouched English default profile names ONLY in default slots AND ONLY ONCE */
+        static UbSettings SM; ub_cfg_defaults(&SM); SM.pad4 = 0; /* simulate pre-migration config */
+        strcpy(SM.p[0].name, "Car"); strcpy(SM.p[1].name, "Bike"); strcpy(SM.p[2].name, "Hike"); strcpy(SM.p[3].name, "Car");
+        ub_cfg_sanitize(&SM);
+        CHECK(!strcmp(SM.p[0].name, "Auto") && !strcmp(SM.p[1].name, "Fahrrad") && !strcmp(SM.p[2].name, "Zu Fu\x86") && !strcmp(SM.p[3].name, "Car") && (SM.pad4 & 1u),
+              "v0.50.1: DE migrates default slots 0-2 once, leaves slot 3 'Car' untouched (%s/%s/%s/%s)", SM.p[0].name, SM.p[1].name, SM.p[2].name, SM.p[3].name);
+        /* User deliberately renames slot 0 back to "Car" -> must NOT be overwritten on subsequent sanitize */
+        strcpy(SM.p[0].name, "Car"); strcpy(SM.p[1].name, "Bike");
+        ub_cfg_sanitize(&SM);
+        CHECK(!strcmp(SM.p[0].name, "Car") && !strcmp(SM.p[1].name, "Bike"),
+              "v0.50.1: user-chosen 'Car'/'Bike' preserved on subsequent ub_cfg_sanitize (%s/%s)", SM.p[0].name, SM.p[1].name);
+#endif
+    }
+
+
+    /* ---- v0.52.0: Config v5 migration, per-profile SmartBeacon, Ambiguity, Region band limits, QSY ---- */
+    {
+        /* 1. Default SmartBeacon per profile */
+        static UbSettings D; ub_cfg_defaults(&D);
+        CHECK(D.cfg_ver == 5 && D.region == 0 && D.freq_r == 0, "v0.52 defaults: cfg_ver 5, Region 1, 144.800");
+        CHECK(D.p[0].radius_i == 4 && D.p_min_iv_i[0] == 0 && D.p_stand_i[0] == 2 && D.p_cdeg[0] == 30 && D.p_ckmh[0] == 15 && D.p_cmin_s[0] == 15, "v0.52 Auto defaults: 500m, 30s, 30min, 30deg, 15km/h, 15s");
+        CHECK(D.p[1].radius_i == 4 && D.p_min_iv_i[1] == 1 && D.p_stand_i[1] == 2 && D.p_cdeg[1] == 30 && D.p_ckmh[1] == 10 && D.p_cmin_s[1] == 20, "v0.52 Bike defaults: 500m, 60s, 30min, 30deg, 10km/h, 20s");
+        CHECK(D.p[2].radius_i == 3 && D.p_min_iv_i[2] == 2 && D.p_stand_i[2] == 2 && D.p_cdeg[2] == 60 && D.p_ckmh[2] == 3  && D.p_cmin_s[2] == 30, "v0.52 Walk defaults: 300m, 120s, 30min, 60deg, 3km/h, 30s");
+        CHECK(D.p[3].radius_i == 4 && D.p_min_iv_i[3] == 2 && D.p_stand_i[3] == 2 && D.p_cdeg[3] == 0, "v0.52 POTA defaults: 500m, 120s, 30min, corner Off");
+        CHECK(D.p_ambig[0] == 0 && D.p_ambig[1] == 0 && D.p_ambig[2] == 0 && D.p_ambig[3] == 0, "v0.52 ambiguity default: exact (0) on all 4 profiles");
+
+        /* 2. v4 -> v5 migration preserves user values and copies global SmartBeacon into all 4 profiles */
+        memset(sim->m, 0xFF, sizeof sim->m);
+        static UbSettings Old4, New5; ub_cfg_defaults(&Old4);
+        strcpy(Old4.call, "DC7LR"); Old4.min_iv_i = 1; Old4.stand_i = 4; Old4.corner_deg = 45; Old4.corner_kmh = 20;
+        Old4.p[0].radius_i = 2; Old4.p[2].radius_i = 1; Old4.freq_i = 2; /* ITU2 144.390 */ Old4.cfg_ver = 4;
+        UbJournal J4s = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 4, 0, 0, 0 };
+        CHECK(ub_j_save(&F, &J4s, &Old4, UB_CFG_V4_SIZE), "v4 record (460B) saved");
+        UbJournal J5l = { UB_SET_BASE, UB_SET_SECT, UB_SET_REC, 0x54455342u, 1, 0, 0, 0 };
+        CHECK(ub_cfg_load(&F, &J5l, &New5) == 4 && New5.cfg_ver == 5, "v4 -> v5 migrated on load");
+        CHECK(!strcmp(New5.call, "DC7LR") && New5.p[0].radius_i == 2 && New5.p[2].radius_i == 1, "v4 -> v5 keeps callsign and per-profile radii");
+        CHECK(New5.p_min_iv_i[0] == 1 && New5.p_min_iv_i[3] == 1 && New5.p_stand_i[1] == 4 && New5.p_cdeg[2] == 45 && New5.p_ckmh[0] == 20 && New5.p_cmin_s[0] == 8, "v4 -> v5 copies global SmartBeacon to all 4 profiles with 8s corner min");
+        CHECK(New5.region == 1 && New5.freq_r == 0 && ub_reg_freq(New5.region, New5.freq_r, New5.custom_f) == 14439000u, "v4 -> v5 maps ITU2 144.390 -> Region 2 idx 0");
+
+        /* 2b. Custom freq migration: R2-only -> Region 2, R1-valid -> Region 1 */
+        static UbSettings C1, C2; ub_cfg_defaults(&C1); C1.freq_i = 5; C1.custom_f = 14750000u; ub_cfg_migrate(&C1, 4);
+        CHECK(C1.region == 1 && ub_reg_is_custom(C1.region, C1.freq_r) && ub_tx_band_ok(C1.custom_f, C1.region), "v4 -> v5 Custom 147.500 MHz -> Region 2");
+        ub_cfg_defaults(&C2); C2.freq_i = 5; C2.custom_f = 14490000u; ub_cfg_migrate(&C2, 4);
+        CHECK(C2.region == 0 && ub_reg_is_custom(C2.region, C2.freq_r) && ub_tx_band_ok(C2.custom_f, C2.region), "v4 -> v5 Custom 144.900 MHz -> Region 1");
+        ub_cfg_defaults(&C2); C2.freq_i = 5; C2.custom_f = 44600000u; ub_cfg_migrate(&C2, 4);
+        CHECK(C2.region == 1 && ub_reg_is_custom(C2.region, C2.freq_r), "v4 -> v5 Custom 446.000 MHz -> Region 2");
+
+        /* 2c. Per-profile SmartBeacon defaults loader touches only active profile */
+        ub_sb_profile_defaults(&New5, 2);
+        CHECK(New5.p[2].radius_i == 3 && New5.p_min_iv_i[2] == 2 && New5.p_ckmh[2] == 3 && New5.p_cmin_s[2] == 30, "ub_sb_profile_defaults sets Walk profile");
+        CHECK(New5.p[0].radius_i == 2 && New5.p_min_iv_i[0] == 1 && New5.p_cmin_s[0] == 8, "ub_sb_profile_defaults leaves Auto profile untouched");
+
+        /* 3. Per-profile corner hold-off in ub_beacon_decide */
+        UbBeaconCfg bc5 = { 500, 120, 1800, 30, 3, 20 }; UbBeaconState bs5 = { 0 }; UbZone z0[1] = { { 0, 0, 0 } };
+        ub_beacon_sent(&bs5, 100, DEG(48.37), DEG(10.89), 0);
+        CHECK(ub_beacon_decide(&bc5, &bs5, 115, DEG(48.37), DEG(10.89), 5, 90, z0, 0) == UB_B_WAIT, "corner blocked at 15s when corner_min_s=20");
+        CHECK(ub_beacon_decide(&bc5, &bs5, 120, DEG(48.37), DEG(10.89), 5, 90, z0, 0) == UB_B_CORNER, "corner allowed at 20s when corner_min_s=20");
+
+        /* 4. Region band limits (with 10 kHz guard margin) & QSY band limits */
+        CHECK(ub_tx_band_ok(14401000u, 0) && ub_tx_band_ok(14599000u, 0), "R1 2m inside 144.010-145.990");
+        CHECK(!ub_tx_band_ok(14400000u, 0) && !ub_tx_band_ok(14600000u, 0) && !ub_tx_band_ok(14650000u, 0), "R1 2m band-edge & >146 blocked");
+        CHECK(ub_tx_band_ok(43001000u, 0) && ub_tx_band_ok(43999000u, 0) && !ub_tx_band_ok(42500000u, 0) && !ub_tx_band_ok(44500000u, 0), "R1 70cm 430-440 with guard");
+        CHECK(ub_tx_band_ok(14799000u, 1) && ub_tx_band_ok(42001000u, 1) && ub_tx_band_ok(44999000u, 1) && !ub_tx_band_ok(14800000u, 1), "R2 2m 144-148 & 70cm 420-450 with guard");
+        CHECK(ub_tx_band_ok(14799000u, 2) && ub_tx_band_ok(43999000u, 2) && !ub_tx_band_ok(44500000u, 2) && !ub_tx_band_ok(42500000u, 2), "R3 2m 144-148 & 70cm 430-440 with guard");
+        CHECK(ub_qsy_band_ok(14400000u) && ub_qsy_band_ok(14800000u) && ub_qsy_band_ok(42000000u) && ub_qsy_band_ok(45000000u) && !ub_qsy_band_ok(30000000u), "QSY 144-148 & 420-450 only, 300 MHz blocked");
+        CHECK(ub_reg_find_freq(2, 14439000u, 0) == 0 && ub_reg_find_freq(1, 14439000u, 0) == 0 && ub_reg_find_freq(0, 14439000u, 0) == 0, "region switch preserves 144.390 between R2 and R3");
+
+        /* 5. Ambiguity 0..4: plain, compressed fallback, Mic-E, Object, altitude omission at >= 2 */
+        UbPos ap; memset(&ap, 0, sizeof ap);
+        memcpy(ap.call, "DC7LR", 6); ap.ssid = 7; ap.sym_table = '/'; ap.sym_code = '[';
+        ap.lat = DEG(48.3705); ap.lon = DEG(10.8978); ap.has_cse = 1; ap.course = 90; ap.speed_kn = 10;
+        ap.has_alt = 1; ap.alt_ft = 1640; ap.comment = "test"; ap.batt_dv = -1; ap.fmt = UB_FMT_PLAIN;
+        uint8_t ob[160]; uint32_t ol;
+        ap.ambig = 0; ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+        CHECK(!strncmp((char *)ob, "!4822.23N/01053.87E[", 20) && strstr((char *)ob, "/A=001640") != 0, "ambig 0 exact + alt (%s)", ob);
+        ap.ambig = 1; ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+        CHECK(!strncmp((char *)ob, "!4822.2 N/01053.8 E[", 20) && strstr((char *)ob, "/A=001640") != 0, "ambig 1 keeps alt (%s)", ob);
+        ap.ambig = 2; ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+        CHECK(!strncmp((char *)ob, "!4822.  N/01053.  E[", 20) && strstr((char *)ob, "/A=") == 0, "ambig 2 omits alt (%s)", ob);
+        ap.ambig = 3; ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+        CHECK(!strncmp((char *)ob, "!482 .  N/0105 .  E[", 20) && strstr((char *)ob, "/A=") == 0, "ambig 3 (%s)", ob);
+        ap.ambig = 4; ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+        CHECK(!strncmp((char *)ob, "!48  .  N/010  .  E[", 20) && strstr((char *)ob, "/A=") == 0, "ambig 4 (%s)", ob);
+        /* Compressed + ambig > 0 falls back to plain */
+        ap.fmt = UB_FMT_COMP; ap.ambig = 2; ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+        CHECK(!strncmp((char *)ob, "!4822.  N/01053.  E[", 20), "compressed + ambig 2 falls back to plain (%s)", ob);
+        /* Mic-E + ambig 2: destination has L/Z in last 2 chars, altitude omitted */
+        char md[7]; ap.fmt = UB_FMT_MICE; ap.ambig = 2; ub_mice_dest(&ap, md); ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+        CHECK((md[4] == 'L' || md[4] == 'Z') && (md[5] == 'L' || md[5] == 'Z') && strchr((char *)ob, '}') == 0, "Mic-E ambig 2 dest=%s no alt", md);
+        /* Object with ambig 2 */
+        uint8_t objf[180]; uint32_t objn = ub_aprs_object_frame_a("DC7LR", 7, 0, "DE-0006", 1735300000u, DEG(48.3705), DEG(10.8978), '/', ';', "POTA", 2, objf);
+        objf[objn - 2] = 0;
+        CHECK(strstr((char *)objf, "4822.  N/01053.  E;") != 0, "Object ambig 2 applies spaces");
+        /* Preview helper */
+        char pv[20]; ub_ambig_fmt(DEG(48.3705), DEG(10.8978), 2, pv);
+        CHECK(!strcmp(pv, "4822.  N 01053.  E"), "ub_ambig_fmt preview (%s)", pv);
+
+        /* 6. BLE setters: old web page changes only active profile; new setters work */
+        static UbSettings BS5; ub_cfg_defaults(&BS5); BS5.prof = 1;
+        uint8_t bv[4] = { 2, 0, 0, 0 };
+        CHECK(ub_ble_set(&BS5, UB_BS_MINIV, bv, 1) && BS5.p_min_iv_i[1] == 2 && BS5.p_min_iv_i[0] == 0, "BLE MINIV updates only active profile");
+        bv[0] = 3; CHECK(ub_ble_set(&BS5, UB_BS_CKMH, bv, 1) && BS5.p_ckmh[1] == 3 && BS5.p_ckmh[0] == 15, "BLE CKMH accepts 3 km/h on active profile only");
+        bv[0] = 30; CHECK(ub_ble_set(&BS5, UB_BS_CMINS, bv, 1) && BS5.p_cmin_s[1] == 30, "BLE CMINS 30s");
+        bv[0] = 2; CHECK(ub_ble_set(&BS5, UB_BS_AMBIG, bv, 1) && BS5.p_ambig[1] == 2 && BS5.p_ambig[0] == 0, "BLE AMBIG 2 on active profile");
+        bv[0] = 1; CHECK(ub_ble_set(&BS5, UB_BS_REGION, bv, 1) && BS5.region == 1, "BLE REGION -> R2");
+        bv[0] = 1; CHECK(ub_ble_set(&BS5, UB_BS_FREQR, bv, 1) && ub_reg_freq(BS5.region, BS5.freq_r, BS5.custom_f) == 14493000u, "BLE FREQR -> R2 144.930");
+        uint32_t badqsy = 30000000u; memcpy(bv, &badqsy, 4); CHECK(!ub_ble_set(&BS5, UB_BS_QSY_FREQ, bv, 4), "BLE QSY refuses 300 MHz");
+
+        /* Append ambiguity vectors to aprs_vectors.txt for independent aprslib verification */
+        FILE *vf = fopen("aprs_vectors.txt", "a");
+        if (vf) {
+            ap.fmt = UB_FMT_PLAIN; ap.ambig = 2; ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+            fprintf(vf, "DC7LR-7>APZB32:%s\n", ob);
+            ap.fmt = UB_FMT_MICE; ap.ambig = 2; ub_mice_dest(&ap, md); ol = ub_aprs_info(&ap, ob); ob[ol] = 0;
+            fprintf(vf, "DC7LR-7>%s:%s\n", md, ob);
+            fclose(vf);
+        }
+    }
+
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

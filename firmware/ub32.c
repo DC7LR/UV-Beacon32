@@ -5,8 +5,12 @@
 #include "ub32_a.h"
 /* v0.4: map labels without overlap (transparent, compact font at overview, key 5), bolder roads, km/mi scale bar,
  * larger Settings font, BLE link (config, control, GPX, firmware update over Bluetooth as WaveX 9.0 does it). */
-static uint32_t ble_on, ble_ok, ble_bi, ble_t, ble_rx_t, ble_n, ble_need, ble_redraw, ble_frames;
-static uint32_t ble_link(void);
+static uint32_t ble_on, ble_ok, ble_bi, ble_t, ble_rx_t, ble_n, ble_need, ble_redraw, ble_frames, ble_auth;
+static uint32_t ble_ok_ck, ble_ok_s, ble_seen, ble_shown;   /* v0.50.2: last valid BLE frame (ck_t and up_s) */
+static uint32_t k_last, k_stable, k_held, k_swallow, k_sos_t0, k_sos_cd;
+static uint32_t ble_link(void), ble_active(void);
+static void draw_sos_cd(uint32_t secs);
+static uint32_t fm_seek_key(uint32_t sk);
 static void ble_set(uint32_t on);
 /* GPS power and UART (WaveX gps_start / gps_stop without the Bluetooth branches) */
 static void gps_start(void)
@@ -67,7 +71,7 @@ static uint32_t time_disp(uint32_t at, int secs)
 static uint32_t date_short(uint32_t at)                    /* "So 13.12" (German weekday, v0.41) */
 {
     uint32_t y, mo, d, h, mi, s, wd, t = local_t();
-    if (!t) return lput(at, "no date");
+    if (!t) return lput(at, L_TEXT("no date", "kein Datum"));
     ub_civil(t, &y, &mo, &d, &h, &mi, &s, &wd);
     at = lput(at, ub_wday_de(wd)); L[at++] = ' '; at = lnum(at, d, 2); L[at++] = '.'; return lnum(at, mo, 2);
 }
@@ -80,19 +84,18 @@ static uint32_t coord_disp(uint32_t at, int32_t u, char pos, char neg)
 static int in_quiet(void)
 {
     if (!g_fix) return 0;
-    { UbZone z[UB_NZONES]; ub_cfg_zones(&S, z); for (uint32_t i = 0; i < UB_NZONES; i++) if (ub_in_zone(&z[i], g_lati, g_loni)) return 1; }
-    return 0;
+    { UbZone z[UB_NZONES]; ub_cfg_zones(&S, z); return ub_in_zone_hyst(z, UB_NZONES, g_lati, g_loni, (int)was_in_zone); }
 }
 static const char *status_str(void)
 {
     if (txing) return "TX";
-    if (!ub_call_valid(S.call)) return "NO CALLSIGN";
-    if (!S.auto_beacon) return "BEACON OFF";
+    if (!ub_call_valid(S.call)) return L_TEXT("NO CALLSIGN", "KEIN RUFZ.");
+    if (!S.auto_beacon) return L_TEXT("BEACON OFF", "BAKE AUS");
     if (csma_busy) return "CSMA BUSY";
-    if (in_quiet()) return "QUIET ZONE";
-    if (batt && batt_dv() < S.lowbatt_dv) return "LOW BATT";
-    if (!gps_on) return "SLEEP";
-    if (!g_fix) return "GPS SEARCH";
+    if (in_quiet()) return L_TEXT("QUIET ZONE", "RUHEZONE");
+    if (batt && batt_dv() < S.lowbatt_dv) return L_TEXT("LOW BATT", "AKKU SCHWACH");
+    if (!gps_on) return L_TEXT("SLEEP", "SCHL\203FT");
+    if (!g_fix) return L_TEXT("GPS SEARCH", "GPS-SUCHE");
     return "TRACKING";
 }
 static void batt_txt(void) { uint32_t v = batt_dv(), at; lclr(); at = lnum(0, v / 10u, 1); L[at++] = '.'; at = lnum(at, v % 10u, 1); L[at++] = 'V'; L[at] = 0; }
@@ -106,7 +109,7 @@ static void top_bar(const char *title)                     /* title bar inside t
 static void footer(void)
 {
     lclr();
-    if (msg_t) lput(0, msg); else if (S.keylock) lput(0, "LOCKED (hold * to unlock)"); else lput(0, scr == SC_FM ? "OK:menu #:view *:presets" : "OK:menu #:view *:theme");
+    if (msg_t) lput(0, msg); else if (S.keylock) lput(0, L_LOCKED_FTR); else lput(0, scr == SC_FM ? L_TEXT("OK:menu #:view *:presets", "OK:Men\202 #:weiter *:Sender") : L_TEXT("OK:menu #:view *:theme", "OK:Men\202 #:weiter *:Design"));
     row(&F_SML, 293, msg_t ? C_ACCENT : C_DIM);
 }
 static void dline(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t t, uint32_t c)
@@ -177,138 +180,300 @@ static void mini_compass_bg(int32_t cx, int32_t cy, uint32_t bg)   /* 13 px dial
     if (heading_ok()) { int32_t dx, dy; ub_polar((int32_t)(g_course % 360u), 5, &dx, &dy); dline(cx, cy, cx + dx, cy + dy, 2, C_RED); }
     rect(cx - 1, cy - 1, 2, 2, C_TEXT);
 }
+/* ---------------- Avionics / Instrument drawing primitives (v0.50) ---------------- */
+static void brackets(int32_t x, int32_t y, int32_t w, int32_t h, int32_t len, uint32_t c)
+{
+    rect(x, y, len, 1, c); rect(x, y, 1, len, c);
+    rect(x + w - len, y, len, 1, c); rect(x + w - 1, y, 1, len, c);
+    rect(x, y + h - 1, len, 1, c); rect(x, y + h - len, 1, len, c);
+    rect(x + w - len, y + h - 1, len, 1, c); rect(x + w - 1, y + h - len, 1, len, c);
+}
+static uint32_t gps_qual_col(void)
+{
+    if (!gps_on) return C_DIM;
+    if (!g_fix) return C_RED;
+    return (g_hdop10 && g_hdop10 > 25u) ? C_ORNG : C_GREEN;
+}
+static int geoid_active(void) { return S.geoid_mode == 0u || (S.geoid_mode == 1u && S.geoid_off != 0); }
+static const char *alt_tag(void) { return geoid_active() ? L_TEXT("ALT GEO", "H\204HE GEO") : L_TEXT("ALT", "H\204HE"); }
+static const char *const act_nm[6] = { L_ACT0, L_ACT1, L_ACT2, L_ACT3, L_ACT4, L_ACT5 };
+static void draw_arc(int32_t cx, int32_t cy, int32_t r, int32_t a0, int32_t a1, int32_t thick, uint32_t c)
+{
+    for (int32_t a = a0; a <= a1; a += 3) {
+        int32_t deg = a < 0 ? a + 360 : a % 360, dx, dy;
+        for (int32_t dr = 0; dr < thick; dr++) {
+            ub_polar(deg, r - dr, &dx, &dy);
+            rect(cx + dx - 1, cy + dy - 1, 2, 2, c);
+        }
+    }
+}
+static void draw_keybar(const char *def)
+{
+    rect(SX, SB - 20, SW, 1, C_SEG);
+    rect(SX, SB - 19, SW, 19, C_BG);
+    lclr(); lput(0, msg_t ? msg : def);
+    rowx(&F_SML, SX + 2, SB - 18, 27, msg_t ? C_ACCENT : C_DIM, C_BG);
+}
 /* The one top bar of Home, Speedo and Map (SY..SY+21, 22 px, accent line at SY+21): label | BT | GPS sats | heading | battery.
  * label = NULL: callsign-SSID (Home, Speedo); else a short text (Map: map name). Everything else is identical on all three. */
 static void status_bar(const char *label)
 {
-    uint32_t a, fixc = !gps_on ? C_DIM : g_fix ? C_GREEN : C_ORNG, lc = C_TEXT; char d[4];
+    uint32_t a, fixc = gps_qual_col(), lc = C_TEXT, lowb = batt && batt_dv() < S.lowbatt_dv;
     rect(SX, SY, SW, 21, C_TILE);
     lclr();
     if (label) lput(0, label);
-    else if (ub_call_valid(S.call)) { a = lput(0, S.call); L[a++] = '-'; a = lnum(a, P.ssid, 1); } else { lput(0, "NO CALL"); lc = C_ORNG; }
+    else if (ub_call_valid(S.call)) { a = lput(0, S.call); L[a++] = '-'; a = lnum(a, P.ssid, 1); }
+    else { lput(0, L_NO_CALL); lc = C_ORNG; }
     rowx(&F_SML, SX + 2, SY + 2, 9, lc, C_TILE);
-    draw_bits(88, SY + 4, ic_bt, 13, 7, 1, ble_link() ? C_BLUE : ble_on ? C_ACCENT : C_DIM, C_TILE);   /* Bluetooth: dim off, accent on, blue linked */
-    draw_bits(98, SY + 4, ic_gps, 13, 12, 1, fixc, C_TILE);
-    lclr(); lnum(0, g_sats > 99u ? 99u : g_sats, 1); rowx(&F_SML, 111, SY + 2, 2, fixc, C_TILE);
-    mini_compass_bg(133, SY + 10, C_TILE);
-    ub_fmt_deg3((int)heading_ok(), g_course, d); stxt(&F_SML, 143, SY + 2, d, heading_ok() ? C_TEXT : C_DIM, C_TILE);
-    degmark(168, SY + 4, heading_ok() ? C_TEXT : C_DIM);
+    /* SAT count colored by HDOP quality: Green good 3D, Amber weak HDOP, Red no fix */
+    draw_bits(78, SY + 4, ic_gps, 13, 12, 1, fixc, C_TILE);
+    lclr(); ub_fmt_sats((int)gps_on, g_sats, L); rowx(&F_SML, 92, SY + 2, 2, fixc, C_TILE);
+    draw_bits(112, SY + 4, ic_bt, 13, 7, 1, ble_active() ? C_BLUE : ble_on ? C_ACCENT : C_DIM, C_TILE);
+    /* TX Power or FM badge */
+    lclr(); lput(0, fm_run ? "FM" : pow_nm[P.power % 5u]);
+    rowx(&F_S8, 123, SY + 2, 4, fm_run ? C_GREEN : C_DIM, C_TILE);
+    /* Battery Voltage (V) + low-voltage warning */
     batt_txt();
-    if (fm_run) stxt(&F_S8, SR - 22 - 8 * (int32_t)slen(L), SY + 2, "FM", C_GREEN, C_TILE);   /* FM playing; v0.45: 3 px gap before the voltage */
-    stxt(&F_SML, SR - 3 - 8 * (int32_t)slen(L), SY + 2, L, batt && batt_dv() < S.lowbatt_dv ? C_RED : C_TEXT, C_TILE);
+    stxt(&F_SML, SR - 2 - 8 * (int32_t)slen(L), SY + 2, L, lowb ? C_RED : C_TEXT, C_TILE);
     rect(SX, SY + 21, SW, 1, C_ACCENT);
 }
 
-/* ---------------- main screens ---------------- */
+/* Static avionics compass ring + fast, flicker-free moving needle */
+static uint32_t av_rose_key;
+static int32_t av_old_dx, av_old_dy;
+static void draw_av_compass(int32_t cx, int32_t cy, int32_t r, int full)
+{
+    uint32_t ok = heading_ok(), crs = g_course % 360u, key = (ok << 16) | (ok ? (crs / 3u) : 0u);
+    if (full) {
+        rect(cx - r - 6, cy - r - 6, 2 * r + 13, 2 * r + 13, C_BG);
+        for (uint32_t a = 0; a < 360u; a += 15u) {
+            int32_t dx, dy, tl = (a % 90u == 0u) ? 5 : (a % 45u == 0u) ? 3 : 1;
+            ub_polar((int32_t)a, r, &dx, &dy);
+            rect(cx + dx, cy + dy, 1, 1, a == 0u ? C_RED : C_DIM);
+            if (tl > 1) {
+                int32_t ix, iy; ub_polar((int32_t)a, r - tl, &ix, &iy);
+                dline(cx + ix, cy + iy, cx + dx, cy + dy, 1, a == 0u ? C_RED : C_DIM);
+            }
+        }
+        stxt(&F_S8, cx - 4, cy - r - 1, "N", C_RED, C_BG);
+        av_rose_key = 0xFFFFFFFFu; av_old_dx = av_old_dy = 0;
+    }
+    if (key == av_rose_key) return;
+    if (av_old_dx || av_old_dy) {
+        dline(cx, cy, cx + av_old_dx, cy + av_old_dy, 3, C_BG);
+        dline(cx, cy, cx - av_old_dx / 3, cy - av_old_dy / 3, 2, C_BG);
+    }
+    if (ok) {
+        int32_t dx, dy; ub_polar((int32_t)crs, r - 9, &dx, &dy);
+        dline(cx, cy, cx - dx / 3, cy - dy / 3, 2, C_DIM);
+        dline(cx, cy, cx + dx, cy + dy, 3, C_ACCENT);
+        av_old_dx = dx; av_old_dy = dy;
+    } else { av_old_dx = av_old_dy = 0; }
+    rect(cx - 2, cy - 2, 5, 5, ok ? C_TEXT : C_DIM);
+    av_rose_key = key;
+}
+
+#define P_MINIV (S.p_min_iv_i[S.prof & 3u] % UB_NMINIV)
+#define P_STAND (S.p_stand_i[S.prof & 3u] % UB_NSTAND)
+#define P_CDEG  (S.p_cdeg[S.prof & 3u])
+#define P_CKMH  (S.p_ckmh[S.prof & 3u])
+#define P_CMINS (S.p_cmin_s[S.prof & 3u])
+#define P_AMBIG (S.p_ambig[S.prof & 3u])
+
+static uint32_t next_bcn_s(void)
+{
+    uint32_t iv = S.bcn_mode ? (uint32_t)ub_fixed_s[S.fixed_iv_i % UB_NFIXED] : (moving() ? (uint32_t)ub_min_iv_s[P_MINIV] : UB_STAND_S(P_STAND));
+    if (!iv || !BS.have) return 0u;
+    uint32_t el = up_s - BS.last_t;
+    return el >= iv ? 0u : iv - el;
+}
+
+/* ---------------- Avionics Cockpit Main Screen (SC_TRACK) ---------------- */
 static void draw_track(int full)
 {
-    char g[7], d[4]; uint32_t a, ok = heading_ok();
-    if (full) { lcd_clear(); rose_key = 0xFFFFFFFFu; }
+    char g8[9], d[4]; uint32_t a, ok = heading_ok(), fr = cur_freq(), quiet = (uint32_t)in_quiet();
+    if (full) { lcd_clear(); av_rose_key = 0xFFFFFFFFu; }
     status_bar(0);
-    /* card 1: state, clock, APRS symbol */
-    lclr(); lput(0, status_str()); rowx(&F_MED, SX, 36, 11, txing ? C_RED : !S.auto_beacon ? C_ORNG : g_fix ? C_GREEN : C_ORNG, C_BG);
-    { char sv[8] = "SAT "; ub_fmt_sats((int)gps_on, g_sats, sv + 4); stxt(&F_SML, SX + 126, 41, sv, !gps_on ? C_DIM : g_fix ? C_GREEN : C_ORNG, C_BG); }
-    lclr(); time_disp(0, 1); rowx(&F_MED, SX, 60, 8, C_TEXT, C_BG);
-    lclr(); date_short(0); rowx(&F_SML, 104, 65, 10, C_DIM, C_BG);
-    draw_sym(194, 40, sym_index(P.st, P.sc), 2, C_BG);   /* official APRS symbol, 32x32 */
-    rect(SX, 87, SW, 1, C_SEG);
-    /* card 2: compass rose + locator + heading + speed */
-    draw_rose(SX + 53, 148, 50, full);
-    { int32_t pla, plo; uint32_t pk = cur_pos(&pla, &plo);   /* v0.41: last known / BLE-synced locator in cyan when there is no live fix */
-      lclr(); lput(0, pk == 1u ? (pos_ble ? "LOCATOR (BT)" : "LAST LOCATOR") : "LOCATOR"); rowx(&F_SML, 124, 92, 13, C_DIM, C_BG);
-      lclr(); if (pk) { ub_to_grid(pla, plo, g); lput(0, g); } else lput(0, "------"); rowx(&F_MED, 124, 110, 9, pk == 2u ? C_ACCENT : pk ? C_CYAN : C_DIM, C_BG); }
-    lclr(); lput(0, "HEADING"); rowx(&F_SML, 124, 136, 13, C_DIM, C_BG);
-    ub_fmt_deg3((int)ok, g_course, d); lclr(); lput(0, d); if (ok) lput(5, ub_card16(g_course)); rowx(&F_MED, 124, 154, 9, ok ? C_TEXT : C_DIM, C_BG);
-    degmark(124 + 34, 156, ok ? C_TEXT : C_DIM);
-    lclr(); a = lnum(0, spd_disp(kmh10) / 10u, 1); lput(a, S.imperial ? " mph" : " km/h"); rowx(&F_MED, 124, 180, 9, C_CYAN, C_BG);
-    rect(SX, 208, SW, 1, C_SEG);
-    /* card 3: position, altitude, beacons, trip */
-    lclr(); if (g_fix) { a = coord_disp(0, g_lati, 'N', 'S'); a = lput(a, "  "); coord_disp(a, g_loni, 'E', 'W'); } else lput(0, "Position: waiting for fix"); row(&F_SML, 214, C_TEXT);
-    lclr(); a = lput(0, "Alt "); if (alt_ok) a = alt_disp(a, alt_m); else a = lput(a, "--");
-    a = lput(a, "  "); lput(a, freq_nm[S.freq_i % 6u]); row(&F_SML, 234, C_DIM);
-    lclr(); a = lput(0, "Beacons "); a = lnum(a, ST.T.trip.beacons, 1); a = lput(a, "  last ");
-    if (BS.have) { a = lnum(a, (up_s - BS.last_t) / 60u, 1); lput(a, " min"); } else lput(a, "-"); row(&F_SML, 254, C_TEXT);
-    lclr(); a = lput(0, "Trip "); a = dist_disp(a, ST.T.trip.dist_m); lput(a, "  P2:stats"); row(&F_SML, 274, C_TEXT);
-    footer();
+    /* Upper instrument block (y=34..128): static compass ring left, heading + profile + mode + symbol right */
+    draw_av_compass(SX + 45, 81, 39, full);
+    rect(SX + 95, 35, 1, 92, C_SEG);
+    ub_fmt_deg3((int)ok, g_course, d);
+    lclr(); a = lput(0, d); if (ok) { a++; lput(a, ub_card16(g_course)); }
+    rowx(&F_MED, SX + 101, 36, 9, ok ? C_TEXT : C_DIM, C_BG);
+    degmark(SX + 101 + 33, 38, ok ? C_TEXT : C_DIM);
+    /* Profile badge + APRS symbol + mode */
+    lclr(); lput(0, P.name); rowx(&F_SML, SX + 101, 63, 9, C_ACCENT, C_BG);
+    draw_sym(SR - 20, 61, sym_index(P.st, P.sc), 1, C_BG);
+    { const char *md = !S.auto_beacon ? "MAN" : quiet ? "PRIV" : S.eco && still_s > 300u ? "ECO" : S.bcn_mode ? "FIX" : "TRK";
+      uint32_t mc = !S.auto_beacon ? C_ORNG : quiet ? C_YEL : g_fix ? C_GREEN : C_RED;
+      rect(SX + 101, 84, 46, 17, C_TILE);
+      lclr(); lput(0, md); rowx(&F_S8, SX + 105, 84, 5, mc, C_TILE); }
+    { uint32_t pct = batt_pct(); lclr(); a = lnum(0, pct, 1); lput(a, "%");
+      rowx(&F_S8, SR - 36, 84, 4, batt && batt_dv() < S.lowbatt_dv ? C_RED : C_DIM, C_BG); }
+    lclr(); time_disp(0, 1); rowx(&F_SML, SX + 101, 106, 10, C_TEXT, C_BG);
+
+    /* Center 8-char Maidenhead Locator in sharp corner-bracket frame (y=132..172) */
+    { int32_t pla, plo; uint32_t pk = cur_pos(&pla, &plo);
+      brackets(SX, 132, SW, 40, 8, pk == 2u ? C_ACCENT : C_SEG);
+      lclr(); lput(0, pk == 1u ? (pos_ble ? "LOC BT" : "LAST") : "LOC");
+      rowx(&F_S8, SX + 6, 143, 6, C_DIM, C_BG);
+      lclr(); if (pk) { ub_to_grid8(pla, plo, g8); lput(0, g8); } else lput(0, "--------");
+      rowx(&F_MED, SX + 58, 140, 8, pk == 2u ? C_ACCENT : pk ? C_CYAN : C_DIM, C_BG);
+      if (P_AMBIG) {
+          static const char *const atag[5] = { "", "200m", "2km", "19km", "111km" };
+          lclr(); lput(0, atag[P_AMBIG <= 4u ? P_AMBIG : 4u]);
+          rowx(&F_S8, SR - 46, 143, 5, C_ORNG, C_BG);
+      } else { rect(SR - 46, 143, 42, 16, C_BG); } }
+
+    /* Telemetry row: ALT GEO + SPD (y=177..224) */
+    rect(SX, 176, SW, 1, C_SEG);
+    lclr(); lput(0, alt_tag()); rowx(&F_S8, SX + 2, 180, 8, C_DIM, C_BG);
+    lclr(); if (alt_ok) alt_disp(0, alt_m); else lput(0, "---"); rowx(&F_MED, SX + 2, 197, 9, C_TEXT, C_BG);
+    rect(SX + 112, 178, 1, 44, C_SEG);
+    lclr(); lput(0, L_TEXT("SPD", "TEMPO")); rowx(&F_S8, SX + 118, 180, 6, C_DIM, C_BG);
+    lclr(); if (g_fix && g_valid) { a = lnum(0, spd_disp(kmh10) / 10u, 1); lput(a, S.imperial ? " mph" : " km/h"); } else lput(0, "---");
+    rowx(&F_MED, SX + 118, 197, 9, g_fix && g_valid ? C_CYAN : C_DIM, C_BG);
+
+    /* Coordinates line (y=224..240) */
+    rect(SX, 223, SW, 1, C_SEG);
+    lclr(); if (g_fix) { a = coord_disp(0, g_lati, 'N', 'S'); a = lput(a, " "); coord_disp(a, g_loni, 'E', 'W'); }
+    else lput(0, L_WAIT_FIX);
+    rowx(&F_S8, SX + 2, 226, 27, g_fix ? C_DIM : C_ORNG, C_BG);
+
+    /* Segmented SmartBeacon Countdown Bar (y=245..278) */
+    rect(SX, 245, SW, 1, C_SEG);
+    { uint32_t mhz = fr / 100000u, khz = (fr % 100000u) / 100u, rem = next_bcn_s();
+      uint32_t iv = S.bcn_mode ? (uint32_t)ub_fixed_s[S.fixed_iv_i % UB_NFIXED] : (moving() ? (uint32_t)ub_min_iv_s[P_MINIV] : UB_STAND_S(P_STAND));
+      uint32_t active = S.auto_beacon && !quiet && iv && BS.have;
+      uint32_t segs = 22u, filled = !active ? 0u : (rem >= iv ? 0u : ((iv - rem) * segs) / iv);
+      lclr(); a = lnum(0, mhz, 3); L[a++] = '.'; a = lnum(a, khz, 3);
+      a = lput(a, " "); a = lput(a, L_NEXT); L[a++] = ' ';
+      if (active) { a = lnum(a, rem, 1); L[a++] = 's'; } else lput(a, "--");
+      rowx(&F_S8, SX + 2, 248, 19, C_TEXT, C_BG);
+      lclr(); a = lput(0, "TX:"); lnum(a, ST.T.trip.beacons, 1);
+      rowx(&F_S8, SR - 62, 248, 7, C_DIM, C_BG);
+      for (uint32_t i = 0; i < segs; i++) {
+          rect(SX + 2 + (int32_t)(i * 10u), 267, 8, 9, i < filled ? C_ACCENT : C_TILE);
+      } }
+    { char kb[28]; uint32_t n = 0;
+      static const char *const ktag[6] = { "STAT", "OBJ", "PROF", "BCN", "THM", "OFF" };
+      const char *s1 = ktag[S.side1_act % 6u], *s2 = ktag[S.side2_act % 6u];
+      kb[n++] = 'S'; kb[n++] = '1'; kb[n++] = ':'; for (uint32_t k = 0; s1[k]; k++) kb[n++] = s1[k];
+      kb[n++] = ' '; kb[n++] = 'S'; kb[n++] = '2'; kb[n++] = ':'; for (uint32_t k = 0; s2[k]; k++) kb[n++] = s2[k];
+      const char *tail = " OK:MN #:SC"; for (uint32_t k = 0; tail[k] && n < 27u; k++) kb[n++] = tail[k];
+      kb[n] = 0;
+      draw_keybar(kb); }
 }
-/* Sunrise / sunset for the Speedo (v0.5 idea): computed once per local day, position (~0.1 degree) and time zone. */
-static uint32_t sun_key_day, sun_key_ok;                   /* .bss starts at 0: sun_key_ok = 0 means "nothing cached yet" */
+
+static uint32_t sun_key_day, sun_key_ok;
 static int32_t sun_key_lat, sun_key_lon, sun_key_tz;
 static uint16_t sun_rise_min, sun_set_min;
 static void sun_times_cached(void)
 {
     uint32_t u = utc_now(), lt = local_t();
-    int32_t tz = (int32_t)S.tz_half * 1800, rl = ST.last_lat / 60000, rn = ST.last_lon / 60000;   /* 60000 units = 0.1 degree */
+    int32_t tz = (int32_t)S.tz_half * 1800, rl = ST.last_lat / 60000, rn = ST.last_lon / 60000;
     if (!u || !lt || !ST.last_set) { sun_key_ok = 0; sun_rise_min = sun_set_min = UB_SUN_NONE; return; }
     if (sun_key_ok && sun_key_day == lt / 86400u && sun_key_lat == rl && sun_key_lon == rn && sun_key_tz == tz) return;
     ub_sun_times(u, tz, ST.last_lat, ST.last_lon, &sun_rise_min, &sun_set_min);
     sun_key_day = lt / 86400u; sun_key_lat = rl; sun_key_lon = rn; sun_key_tz = tz; sun_key_ok = 1;
 }
-static void sun_time_txt(uint16_t m)                       /* "HH:MM" (or "HH:MMam"/"pm" with S.h12), "--:--" if unknown */
-{
-    lclr(); ub_hm_fmt(m == UB_SUN_NONE ? 9999u : m, (int)S.h12, L);
-}
+static void sun_time_txt(uint16_t m) { lclr(); ub_hm_fmt(m == UB_SUN_NONE ? 9999u : m, (int)S.h12, L); }
+
+/* ---------------- Avionics Semicircular Speedometer (SC_SPEEDO) — NO red zone, 0-60/140/260 auto-scale ---------------- */
+static uint32_t spd_last_rng;
 static void draw_speedo(int full)
 {
-    char b[8]; uint32_t v = spd_disp(kmh10) / 10u, a;
-    if (full) lcd_clear();
+    char b[8]; uint32_t v = spd_disp(kmh10) / 10u, sv = SPD.smooth10 ? SPD.smooth10 / 10u : v, smax = ub_speedo_max(SPD.range, (int)S.imperial), a;
+    int32_t cx = SX + SW / 2, cy = 118, r = 62;
+    if (full || spd_last_rng != SPD.range) {
+        if (full) lcd_clear();
+        else rect(SX, 34, SW, 128, C_BG);
+        draw_arc(cx, cy, r, -120, 120, 6, C_TILE);
+        /* Crisp scale ticks + 0 / mid / max labels (NO red zone) */
+        for (int32_t t = -120; t <= 120; t += 30) {
+            int32_t deg = t < 0 ? t + 360 : t, x0, y0, x1, y1;
+            ub_polar(deg, r - 9, &x0, &y0); ub_polar(deg, r + 1, &x1, &y1);
+            dline(cx + x0, cy + y0, cx + x1, cy + y1, 1, C_DIM);
+        }
+        lclr(); lput(0, "0"); rowx(&F_S8, SX + 18, 138, 2, C_DIM, C_BG);
+        lclr(); lnum(0, smax / 2u, 1); rowx(&F_S8, cx - 12, 35, 4, C_DIM, C_BG);
+        lclr(); lnum(0, smax, 1); rowx(&F_S8, SR - 36, 138, 4, C_DIM, C_BG);
+        spd_last_rng = SPD.range;
+    }
     status_bar(0);
+    /* Active speed arc (smooth pointer, no red zone) */
+    { int32_t fill_a = smax ? -120 + (int32_t)((sv > smax ? smax : sv) * 240u / smax) : -120;
+      draw_arc(cx, cy, r, -120, fill_a, 6, C_ACCENT);
+      if (fill_a < 120) draw_arc(cx, cy, r, fill_a + 3, 120, 6, C_TILE); }
+    /* Large centered digital speed (unlimited) */
     ub_utoa(v > 999u ? 999u : v, b, 1);
-    { uint32_t n = slen(b), w = n * 56u; rect(SX, 36, SW, 106, C_BG); text_x2(SX + (SW - w) / 2u, 38, b, C_TEXT); }
-    { const char *u = S.imperial ? "mph" : "km/h"; stxt(&F_MED, SX + (SW - 11 * (int32_t)slen(u)) / 2, 146, u, C_DIM, C_BG); }
-    rect(SX, 174, SW, 1, C_SEG);
-    lclr(); a = lput(0, "TRIP "); dist_disp(a, ST.T.trip.dist_m); row(&F_MED, 178, C_CYAN);
-    lclr(); a = lput(0, "ALT "); if (alt_ok) alt_disp(a, alt_m); else lput(a, "--"); rowx(&F_MED, SX, 202, 10, C_TEXT, C_BG);
-    { /* v0.42 altitude profile: last 88 samples (20 s apart, GPS altitude), x 138..227, y 202..225, auto-scaled */
-      int32_t lo, hi; uint32_t gx = 138, gy = 202, gh = 22;
+    { uint32_t n = slen(b), w = n * 28u;
+      rect(cx - 44, 82, 88, 54, C_BG);
+      stxt(&F_BIG, cx - (int32_t)(w / 2u), 82, b, C_TEXT, C_BG); }
+    { const char *u = S.imperial ? "mph" : "km/h";
+      stxt(&F_SML, cx - (int32_t)(slen(u) * 4u), 139, u, C_CYAN, C_BG); }
+    rect(SX, 162, SW, 1, C_SEG);
+    lclr(); a = lput(0, "TRIP "); dist_disp(a, ST.T.trip.dist_m); rowx(&F_MED, SX + 2, 167, 19, C_CYAN, C_BG);
+    lclr(); a = lput(0, alt_tag()); L[a++] = ' '; if (alt_ok) alt_disp(a, alt_m); else lput(a, "--");
+    rowx(&F_SML, SX + 2, 196, 15, C_TEXT, C_BG);
+    { int32_t lo, hi; uint32_t gx = 138, gy = 194, gh = 22;
       rect((int32_t)gx, (int32_t)gy, 90, (int32_t)gh + 2, C_TILE);
       ub_prof_range(&PR, &lo, &hi);
       for (uint32_t i = 0; i < PR.n; i++) { uint32_t hpx = ub_prof_px(ub_prof_get(&PR, i), lo, hi, gh);
           rect((int32_t)(gx + 1u + (UB_PROF_N - PR.n) + i), (int32_t)(gy + 1u + gh - hpx), 1, (int32_t)hpx, C_CYAN); } }
-    lclr(); a = lput(0, "TIME "); time_disp(a, 0); row(&F_MED, 226, C_TEXT);
-    { /* sunrise (left) and sunset (right), side by side: 14x10 icon + small time, row y 250..266 */
-      int32_t ws;
+    lclr(); a = lput(0, "TIME "); time_disp(a, 0); rowx(&F_MED, SX + 2, 222, 14, C_TEXT, C_BG);
+    { int32_t ws;
       sun_times_cached();
-      rect(SX, 250, SW, 17, C_BG);                        /* clear the row: "--:--" is narrower than "hh:mmam" */
+      rect(SX, 250, SW, 18, C_BG);
       sun_time_txt(sun_rise_min);
       draw_bits(SX + 2, 253, ic_sunrise, 10, 14, 1, sun_rise_min == UB_SUN_NONE ? C_DIM : C_YEL, C_BG);
       stxt(&F0_SML, SX + 20, 250, L, sun_rise_min == UB_SUN_NONE ? C_DIM : C_TEXT, C_BG);
       sun_time_txt(sun_set_min); ws = 8 * (int32_t)slen(L);
       stxt(&F0_SML, SR - 2 - ws, 250, L, sun_set_min == UB_SUN_NONE ? C_DIM : C_TEXT, C_BG);
       draw_bits(SR - 2 - ws - 4 - 14, 253, ic_sunset, 10, 14, 1, sun_set_min == UB_SUN_NONE ? C_DIM : C_ORNG, C_BG); }
-
-    { uint32_t ok = heading_ok();                         /* direction of travel = GPS course over ground; GPS, sats and degrees sit in the status bar */
-      lclr(); a = lput(0, "DIR "); lput(a, ok ? ub_card16(g_course) : "--"); rowx(&F_MED, SX, 269, 9, ok ? C_TEXT : C_DIM, C_BG);
-      mini_compass_bg(SR - 12, 279, C_BG); }
-    footer();
+    draw_keybar(L_TEXT("#:SCR  *:THEME  OK:MENU", "#:WEITER *:DESIGN OK:MEN\205"));
 }
+
+/* ---------------- Avionics Back-to-Car / Target Bearing Dial (SC_PARK) ---------------- */
 static void draw_park(int full)
 {
-    int32_t tl, tn; uint32_t have;
+    int32_t tl, tn; uint32_t have, a;
     if (full) lcd_clear();
-    status_bar(park_home == 2u ? "TO TARGET" : park_home ? "TO HOME" : "TO CAR");   /* v0.41: the same top bar as Home, Speedo and Map */
-    if (park_home == 2u) { tl = E.tgt_lat; tn = E.tgt_lon; have = E.tgt_set; }   /* v0.42: Maidenhead target */
-    else if (park_home) { tl = S.z[0].lat; tn = S.z[0].lon; have = S.z[0].set; } else { tl = ST.park_lat; tn = ST.park_lon; have = ST.park_set; }
-    rect(SX, 34, SW, 256, C_BG);
-    lclr(); if (park_home == 2u) { uint32_t a2 = lput(0, "TARGET "); lput(a2, E.tgt); } else lput(0, park_home ? "BACK TO HOME ZONE" : "BACK TO CAR"); row(&F_SML, 36, park_home == 2u ? C_YEL : C_DIM);
-    if (!have) { lclr(); lput(0, park_home == 2u ? "No target set" : park_home ? "Zone 1 not set" : "No parking saved"); row(&F_MED, 60, C_ORNG);
-        if (park_home == 2u) { lclr(); lput(0, "Menu > TOOLS > Target"); row(&F_SML, 100, C_TEXT); } else {        lclr(); lput(0, "P2: Set Parking here"); row(&F_SML, 100, C_TEXT); } }
-    else if (!g_fix) { lclr(); lput(0, "Waiting for GPS fix"); row(&F_MED, 60, C_ORNG); }
-    else {
-        uint32_t d = ub_dist_m(g_lati, g_loni, tl, tn), br = ub_bearing(g_lati, g_loni, tl, tn);
-        uint32_t rel = moving() ? (br + 360u - g_course % 360u) % 360u : br, a;
-        lclr(); dist_disp(0, d); row(&F_MED, 58, C_TEXT);
-        arrow(120, 160, rel, 62, 20, C_ACCENT);
-        rect(114, 154, 13, 13, C_TEXT);
-        lclr(); a = lput(0, "Bearing "); a = lnum(a, br, 3); lput(a, moving() ? " (arrow=ahead)" : " (N up)"); row(&F_SML, 252, C_DIM);
+    status_bar(park_home == 2u ? L_TO_TARGET : park_home ? L_TO_HOME : L_TO_CAR);
+    if (park_home == 2u) { tl = E.tgt_lat; tn = E.tgt_lon; have = E.tgt_set; }
+    else if (park_home) { tl = S.z[0].lat; tn = S.z[0].lon; have = S.z[0].set; }
+    else { tl = ST.park_lat; tn = ST.park_lon; have = ST.park_set; }
+    rect(SX, 34, SW, 246, C_BG);
+    if (!have) {
+        brackets(SX + 8, 86, SW - 16, 90, 10, C_SEG);
+        lclr(); lput(0, park_home == 2u ? L_TEXT("No target locator", "Kein Ziel gesetzt") : park_home ? L_TEXT("Home zone not set", "Zone 1 nicht gesetzt") : L_TEXT("No car spot saved", "Kein Parkplatz"));
+        rowx(&F_SML, SX + 20, 108, 22, C_ORNG, C_BG);
+        lclr(); lput(0, park_home == 2u ? L_TEXT("Menu -> Target", "Men\202: Ziel") : park_home ? L_TEXT("Menu -> Privacy Zones", "Men\202: Privatzonen") : L_TEXT("Press P2 to save car", "P2 speichert Parkplatz"));
+        rowx(&F_SML, SX + 20, 136, 22, C_DIM, C_BG);
+    } else if (!g_fix) {
+        brackets(SX + 8, 86, SW - 16, 90, 10, C_SEG);
+        lclr(); lput(0, L_WAIT_FIX); rowx(&F_SML, SX + 24, 122, 22, C_ORNG, C_BG);
+    } else {
+        uint32_t dm = ub_dist_m(g_lati, g_loni, tl, tn), brg = ub_bearing(g_lati, g_loni, tl, tn);
+        uint32_t ang = heading_ok() ? (brg + 360u - g_course % 360u) % 360u : brg;
+        int32_t cx = SX + SW / 2, cy = 100, r = 52;
+        for (uint32_t d = 0; d < 360u; d += 15u) {
+            int32_t dx, dy; ub_polar((int32_t)d, r, &dx, &dy);
+            rect(cx + dx, cy + dy, (d % 90u == 0u) ? 2 : 1, (d % 90u == 0u) ? 2 : 1, d == 0u ? C_RED : C_DIM);
+        }
+        arrow(cx, cy, ang, r - 12, 14, C_ACCENT);
+        brackets(SX, 166, SW, 108, 8, C_ACCENT);
+        lclr(); a = lput(0, "DIST "); dist_disp(a, dm); rowx(&F_MED, SX + 8, 174, 18, C_TEXT, C_BG);
+        lclr(); a = lput(0, "BRG  "); a = lnum(a, brg, 3); a = lput(a, " "); lput(a, ub_card16(brg));
+        rowx(&F_MED, SX + 8, 200, 18, C_CYAN, C_BG);
+        lclr(); a = lput(0, alt_tag()); L[a++] = ' '; if (alt_ok) alt_disp(a, alt_m); else lput(a, "--");
+        rowx(&F_SML, SX + 8, 228, 14, C_DIM, C_BG);
+        lclr(); a = lput(0, "TRIP "); dist_cmp(a, ST.T.trip.dist_m);
+        rowx(&F_SML, SX + 8, 248, 18, C_DIM, C_BG);
     }
-    lclr(); if (!park_home && ST.park_set) { uint32_t a1 = lput(0, "P2:park 0:goal DOWNx2:Clr"); (void)a1; }   /* v0.47: clear hint only with goal Car and a saved spot */
-    else lput(0, "P2:park  0:Car/Zone/Target");
-    row(&F_SML, 272, C_DIM);
-    footer();
+    draw_keybar(!park_home && ST.park_set ? L_TEXT("P2:SAVE DNx2:CLR 0:GOAL", "P2:SPEICH. ABx2:L\204S. 0:ZIEL") : L_TEXT("P2:SAVE  0:GOAL  OK:MENU", "P2:SPEICH. 0:ZIEL OK:MEN\205"));
 }
 
-/* ---------------- text editor ---------------- */
 static char ed[40]; static uint32_t ed_n, ed_max, ed_item, ed_mode, ed_lastk, ed_tap_t;   /* mode 0 text, 1 coords/numbers */
 static void draw_edit(void);
 static uint32_t edit_is_grid(uint32_t i);   /* Maidenhead locator fields: target + zone grids */
@@ -319,18 +484,38 @@ static void edit_open(uint32_t item, const char *init, uint32_t max, uint32_t mo
     ed[ed_n] = 0; scr = SC_EDIT;
     draw_edit();                                  /* v0.43: show the editor at once (was drawn only on the next key) */
 }
+#define MI_CFREQ_ED 0xFDu
+static uint8_t ed_ret_sub;
+static int edit_allow_space(uint32_t i);
+static void edit_info(uint32_t i, const char **ti, const char **l1, const char **l2, const char **ex);
 static void draw_edit(void)
 {
-    lcd_clear(); top_bar("EDIT");
-    lclr(); { uint32_t a = lput(0, ed_n > 18u ? ed + ed_n - 18u : ed); L[a] = '_'; } row(&F_MED, 60, C_ACCENT);
-    lclr(); { uint32_t a = lnum(0, ed_n, 1); L[a++] = '/'; lnum(a, ed_max, 1); } row(&F_SML, 90, C_DIM);
-    lclr(); lput(0, ed_mode ? "digits; *=.  P1=-  P2=," : "keys type (tap again)"); row(&F_SML, 120, C_DIM);
-    if (edit_is_grid(ed_item)) { lclr(); lput(0, "4-10 chars, e.g. JO21AB"); row(&F_SML, 140, C_DIM); }   /* v0.43: a locator has no spaces */
-    else { lclr(); lput(0, "*: space (names, comment)"); if (!ed_mode) row(&F_SML, 140, C_DIM); }
-    lclr(); lput(0, "UP/DOWN: delete  OK: save"); row(&F_SML, 160, C_DIM);   /* v0.43: UP and DOWN both delete (edit_key) */
-    lclr(); lput(0, "BACK: cancel"); row(&F_SML, 180, C_DIM);
+    const char *ti = L_TEXT("EDIT", "EINGABE"), *l1 = "", *l2 = "", *ex = "";
+    edit_info(ed_item, &ti, &l1, &l2, &ex);
+    lcd_clear(); top_bar(ti);
+    lclr(); { uint32_t a = lput(0, ed_n > 18u ? ed + ed_n - 18u : ed); L[a] = '_'; } row(&F_MED, 44, C_ACCENT);
+    { uint32_t col = C_DIM, tmax = 0, is_cm = (ed_item == 5u || ed_item == 10u || ed_item == 11u);
+      lclr();
+      uint32_t a = lnum(0, ed_n, 1); L[a++] = '/'; a = lnum(a, ed_max, 1);
+      if (is_cm) {
+          char qb[28]; uint32_t ql = S.qsy_on ? ub_qsy_fmt(S.qsy_freq, S.qsy_tone_i, S.qsy_off_i, qb) + 1u : 0u;
+          tmax = ub_comment_max(E.pkt_fmt < UB_NFMT ? E.pkt_fmt : 0u, (int)S.tel_cse, (int)S.tel_alt, ql);
+          a = lput(a, "  TX:"); a = lnum(a, tmax, 1);
+          if (ed_n > tmax) { a = lput(a, " (-"); a = lnum(a, ed_n - tmax, 1); L[a++] = ')'; col = C_ORNG; }
+      }
+      row(&F_SML, 72, col); }
+    rect(SX, 94, SW, 1, C_SEG);
+    lclr(); lput(0, l1); row(&F_SML, 100, C_TEXT);
+    lclr(); lput(0, l2); row(&F_SML, 119, C_TEXT);
+    lclr(); lput(0, ex); row(&F_SML, 140, C_CYAN);
+    rect(SX, 164, SW, 1, C_SEG);
+    lclr(); lput(0, ed_mode ? L_TEXT("digits; *=.  P1=-  P2=,", "Ziffern  *=.  P1=-  P2=,") : L_TEXT("keys type (tap again)", "Taste mehrfach dr\202cken")); row(&F_SML, 172, C_DIM);
+    if (!ed_mode && edit_allow_space(ed_item)) { lclr(); lput(0, L_SPACE_HINT); row(&F_SML, 192, C_DIM); }
+    lclr(); lput(0, L_TEXT("UP/DOWN: delete  OK: save", "AUF/AB: l\201schen OK:sichern")); row(&F_SML, 212, C_DIM);
+    lclr(); lput(0, L_TEXT("BACK: cancel", "BACK: abbrechen")); row(&F_SML, 232, C_DIM);
 }
 static void edit_key(uint32_t k);
+
 
 /* ---------------- offline map (UBM3 packs spliced after the firmware by the web flasher) ---------------- */
 extern const uint8_t __map_start[];
@@ -382,15 +567,15 @@ static void tiny_trans(int32_t x, int32_t y, const char *s, uint32_t fg)   /* 5x
 static void stxt_trans(const Font *f, int32_t x, int32_t y, const char *s, uint32_t fg)   /* transparent text: no background box */
 {
     for (; *s; s++, x += f->w) {
-        uint32_t ch = (uint8_t)*s - f->first, a, b, i = 0, acc = 0, left = 0;
+        uint32_t ch = (uint8_t)*s - f->first, a, b, i = 0, acc = 0, left = 0, nib = 0;
         const uint8_t *p;
         if (ch >= f->count) continue;
-        a = f->lead[ch]; b = a + f->off[ch + 1u] - f->off[ch]; p = f->bits + f->off[ch] - a;
+        a = f->lead[ch]; p = f->bits + f->off[ch]; b = a + *p++;
         for (uint32_t py = 0; py < f->h; py++) {
             int32_t run = -1;
             for (uint32_t px = 0; px <= f->w; px++) {
                 uint32_t ink = 0;
-                if (px < f->w) { if (!left) { acc = i >= a && i < b ? p[i] : 0u; i++; left = 4; } ink = ((acc >> 6) & 3u) >= 2u; acc <<= 2; left--; }
+                if (px < f->w) { if (!left) { acc = i >= a && i < b ? font_packed_byte(f, p, &nib) : 0u; i++; left = 4; } ink = ((acc >> 6) & 3u) >= 2u; acc <<= 2; left--; }
                 if (ink && run < 0) run = (int32_t)px;
                 if (!ink && run >= 0) { rect(x + run, y + (int32_t)py, (int32_t)px - run, 1, fg); run = -1; }
             }
@@ -462,10 +647,10 @@ static void draw_map(int full)
     if (!map_n) {
         if (!full) { status_bar("MAP"); return; }
         lcd_clear(); status_bar("MAP");
-        lclr(); lput(0, "No map loaded -"); row(&F_MED, 120, C_ORNG);
-        lclr(); lput(0, "select in web flasher"); row(&F_SML, 150, C_TEXT);
-        lclr(); lput(0, "(Modular Offline Map)"); row(&F_SML, 168, C_DIM);
-        lclr(); lput(0, "#:next screen OK:menu"); row(&F_SML, 293, C_DIM);
+        lclr(); lput(0, L_TEXT("No map loaded -", "Keine Karte geladen,")); row(L_TEXT(&F_MED, &F_SML), 120, C_ORNG);
+        lclr(); lput(0, L_TEXT("select in web flasher", "im Web-Flasher w\200hlen")); row(&F_SML, 150, C_TEXT);
+        lclr(); lput(0, L_TEXT("(Modular Offline Map)", "(Offline-Karte)")); row(&F_SML, 168, C_DIM);
+        lclr(); lput(0, L_TEXT("#:next screen OK:menu", "#:weiter  OK:Men\202")); row(&F_SML, 293, C_DIM);
         return;
     }
     g_zm = map_zm();
@@ -499,12 +684,12 @@ static void draw_map(int full)
             if (sx - 2 < SX || sx + 2 >= SR || sy - 2 < MAP_Y0 || sy + 2 >= MAP_Y1) continue;
             rect(sx - 1, sy - 1, 3, 3, C_TEXT);
             if (map_nolbl || rk > map_z) continue;
-            n = slen(nm); lw = small ? (int32_t)n * 6 - 1 : (int32_t)n * 8; lh = small ? 7 : 13;
-            lx = sx + 4; ly = small ? sy - 9 : sy - 15;
+            n = slen(nm); lw = small ? (int32_t)n * 6 - 1 : (int32_t)n * F_S8.w; lh = small ? 7 : F_S8.h;
+            lx = sx + 4; ly = small ? sy - 9 : sy - F_S8.h;
             if (lx + lw > SR) lx = sx - 4 - lw;
             if (lx < SX || ly < MAP_Y0 || ly + lh > MAP_Y1) continue;
             if (!ub_lbl_place(box, &nb, 32u, lx - 1, ly - 1, lw + 2, lh + 2)) continue;   /* collides with a label already drawn */
-            if (small) tiny_trans(lx, ly, nm, C_TEXT); else stxt_trans(&F_SML, lx, ly - 2, nm, C_TEXT);
+            if (small) tiny_trans(lx, ly, nm, C_TEXT); else stxt_trans(&F_S8, lx, ly, nm, C_TEXT);
         }
       } }
     map_route();                                  /* v0.42: uploaded GPX route on top of the map, under the marker */
@@ -515,7 +700,7 @@ static void draw_map(int full)
       rect(SX + 16, 293, 126, 17, C_BG);
       rect(x0, 303, (int32_t)px, 2, C_TEXT); rect(x0, 299, 1, 6, C_TEXT); rect(x0 + (int32_t)px - 1, 299, 1, 6, C_TEXT);
       stxt(&F_SML, x0 + (int32_t)px + 4, 293, t, C_TEXT, C_BG); }
-    lclr(); lput(0, map_nolbl ? "5:Lbl+ 0:GPS" : "5:Lbl 0:GPS"); L[12] = 0; stxt(&F_SML, SR - 8 * (int32_t)slen(L), 293, L, C_DIM, C_BG);
+    lclr(); lput(0, map_nolbl ? L_TEXT("5:Lbl+ 0:GPS", "5:Orte+ 0:GPS") : L_TEXT("5:Lbl 0:GPS", "5:Orte 0:GPS")); L[L_TEXT(12,13)] = 0; stxt(&F_SML, SR - 8 * (int32_t)slen(L), 293, L, C_DIM, C_BG);
 }
 static int map_key(uint32_t k)                                     /* 1 = handled */
 {
@@ -526,7 +711,7 @@ static int map_key(uint32_t k)                                     /* 1 = handle
     else if (k == K_DOWN && map_z) map_z--;
     else if (k == K_P1 || k == K_P2) { map_i = (map_i + (k == K_P1 ? map_n - 1u : 1u)) % map_n; map_z = 0; map_follow = 1; map_center_gps(); }
     else if (k < 20u && digit_of[k] == 0u) { map_follow = 1; map_center_gps(); }
-    else if (k < 20u && digit_of[k] == 5u) { map_nolbl ^= 1u; note(map_nolbl ? "Labels off" : "Labels on"); }
+    else if (k < 20u && digit_of[k] == 5u) { map_nolbl ^= 1u; note(map_nolbl ? L_TEXT("Labels off", "Ortsnamen aus") : L_TEXT("Labels on", "Ortsnamen an")); }
     else if (k < 20u && digit_of[k] == 2u) { map_vy += step; map_follow = 0; }
     else if (k < 20u && digit_of[k] == 8u) { map_vy -= step; map_follow = 0; }
     else if (k < 20u && digit_of[k] == 4u) { map_vx -= step; map_follow = 0; }
@@ -538,31 +723,134 @@ static int map_key(uint32_t k)                                     /* 1 = handle
 
 /* ---------------- menu: grouped sections, value subpages, two-line help ---------------- */
 enum { MI_PROF, MI_PNAME, MI_CALL, MI_SSID, MI_SYM, MI_COMM, MI_BATT,
-       MI_AUTOB, MI_FREQ, MI_CFREQ, MI_POW, MI_PATH, MI_CSE, MI_ALT, MI_RAD, MI_MINIV, MI_STAND, MI_CDEG, MI_CKMH, MI_CSMA, MI_TXD, MI_PKTF,
+       MI_STATXT, MI_OBJNM, MI_ROTN, MI_ROT1, MI_ROT2,
+       MI_AUTOB, MI_FREQ, MI_POW, MI_PATH, MI_CSE, MI_ALT, MI_RAD, MI_MINIV, MI_STAND, MI_CDEG, MI_CKMH, MI_CMINS, MI_AMBIG, MI_SBDEF, MI_CSMA, MI_TXD, MI_PKTF,
+       MI_BCNMODE, MI_FIXEDIV, MI_PROPP, MI_TSLOT, MI_MICE, MI_TELEM, MI_QSYON, MI_QSYFRQ, MI_QSYTN, MI_QSYOF,
        MI_Z1R, MI_Z1GPS, MI_Z1GRID, MI_Z1LL, MI_Z2R, MI_Z2GPS, MI_Z2GRID, MI_Z2LL,
-       MI_Z3N, MI_Z3R, MI_Z3GPS, MI_Z3GRID, MI_Z3LL, MI_Z4N, MI_Z4R, MI_Z4GPS, MI_Z4GRID, MI_Z4LL,
-       MI_THEME, MI_COMPASS, MI_DISP, MI_BRI, MI_TZ, MI_H12, MI_UNITS, MI_KNOB,
-       MI_LOWB, MI_ECO, MI_GPX,
+       MI_Z3N, MI_Z3R, MI_Z3GPS, MI_Z3GRID, MI_Z3LL, MI_Z4N, MI_Z4R, MI_Z4GPS, MI_Z4GRID, MI_Z4LL, MI_ZONEB,
+       MI_THEME, MI_COMPASS, MI_DISP, MI_DIMS, MI_BRI, MI_BOOTS, MI_LED, MI_SIDE1, MI_SIDE2, MI_TZ, MI_H12, MI_UNITS, MI_KNOB,
+       MI_LOWB, MI_ECO, MI_ECOKEY, MI_GEOIDM, MI_GEOIDO, MI_GPX,
        MI_STATS, MI_HIST, MI_SAVETRIP, MI_ERGPX, MI_LINK, MI_BLE, MI_TGT, MI_RTCLR, MI_RESET, MI_KEYS, MI_ABOUT, MI_N };
+#define MI_SOS_CONF 0xFEu
 #define MH(g) (0x80u | (g))
-static const uint8_t mnav[] = { MH(0), MI_PROF, MI_PNAME, MI_CALL, MI_SSID, MI_SYM, MI_COMM, MI_BATT,
-    MH(1), MI_AUTOB, MI_FREQ, MI_CFREQ, MI_POW, MI_PATH, MI_CSE, MI_ALT, MI_RAD, MI_MINIV, MI_STAND, MI_CDEG, MI_CKMH, MI_CSMA, MI_TXD, MI_PKTF,
+static const uint8_t mnav[] = { MH(0), MI_PROF, MI_PNAME, MI_CALL, MI_SSID, MI_SYM, MI_COMM, MI_BATT, MI_STATXT, MI_OBJNM, MI_ROTN, MI_ROT1, MI_ROT2,
+    MH(1), MI_AUTOB, MI_FREQ, MI_POW, MI_PATH, MI_CSE, MI_ALT, MI_RAD, MI_MINIV, MI_STAND, MI_CDEG, MI_CKMH, MI_CMINS, MI_AMBIG, MI_SBDEF, MI_CSMA, MI_TXD, MI_PKTF,
+           MI_BCNMODE, MI_FIXEDIV, MI_PROPP, MI_TSLOT, MI_MICE, MI_TELEM, MI_QSYON, MI_QSYFRQ, MI_QSYTN, MI_QSYOF,
     MH(2), MI_Z1R, MI_Z1GPS, MI_Z1GRID, MI_Z1LL, MI_Z2R, MI_Z2GPS, MI_Z2GRID, MI_Z2LL,
-           MI_Z3N, MI_Z3R, MI_Z3GPS, MI_Z3GRID, MI_Z3LL, MI_Z4N, MI_Z4R, MI_Z4GPS, MI_Z4GRID, MI_Z4LL,
-    MH(3), MI_THEME, MI_COMPASS, MI_DISP, MI_BRI, MI_TZ, MI_H12, MI_UNITS, MI_KNOB,
-    MH(4), MI_LOWB, MI_ECO, MI_GPX,
+           MI_Z3N, MI_Z3R, MI_Z3GPS, MI_Z3GRID, MI_Z3LL, MI_Z4N, MI_Z4R, MI_Z4GPS, MI_Z4GRID, MI_Z4LL, MI_ZONEB,
+    MH(3), MI_THEME, MI_COMPASS, MI_DISP, MI_DIMS, MI_BRI, MI_BOOTS, MI_LED, MI_SIDE1, MI_SIDE2, MI_TZ, MI_H12, MI_UNITS, MI_KNOB,
+    MH(4), MI_LOWB, MI_ECO, MI_ECOKEY, MI_GEOIDM, MI_GEOIDO, MI_GPX,
     MH(5), MI_STATS, MI_HIST, MI_SAVETRIP, MI_ERGPX, MI_LINK, MI_BLE, MI_TGT, MI_RTCLR, MI_RESET, MI_KEYS, MI_ABOUT };
 #define MNAV_N ((uint32_t)sizeof mnav)
-static const char *const grp_nm[6] = { "IDENTITY & SYMBOL", "BEACONING & RADIO", "PRIVACY ZONES", "DISPLAY & THEME", "POWER & LOGGING", "TOOLS & DATA" };
+static const char *const grp_nm[6] = { L_CAT0, L_CAT1, L_CAT2, L_CAT3, L_CAT4, L_CAT5 };
+#ifdef UB_HOST
+#ifndef UB_LANG_DE
 static const char *const mi_lab[MI_N] = { "Profile", "Prof name", "Callsign", "SSID", "APRS symbol", "Comment", "Append batt",
-    "Auto beacon", "Freq", "Custom kHz", "TX power", "Path", "Send CSE/SPD", "Send altitude", "Move radius", "Min interval", "Standstill",
-    "Corner angle", "Corner min", "Busy lockout", "TX delay", "Packet",
+    L_M_STATXT, L_M_OBJNM, L_M_ROTN, L_M_ROT1, L_M_ROT2,
+    "Auto beacon", "Freq", "TX power", "Path", "Send CSE/SPD", "Send altitude", "Move radius", "Min interval", "Standstill",
+    "Corner angle", "Corner min", L_M_CMINS, L_M_AMBIG, L_M_SBDEF, "Busy lockout", "TX delay", "Packet",
+    L_M_BCNMODE, L_M_FIXEDIV, L_M_PROPP, L_M_TSLOT, L_M_MICE, L_M_TELEM, L_M_QSYON, L_M_QSYFRQ, L_M_QSYTN, L_M_QSYOF,
     " rad.", " set GPS", " grid", " lat,lon", " rad.", " set GPS", " grid", " lat,lon",
-    "Zone 3 name", " rad.", " set GPS", " grid", " lat,lon", "Zone 4 name", " rad.", " set GPS", " grid", " lat,lon",
-    "Theme", "Compass", "Display off", "Brightness", "Time zone", "Clock", "Units", "Knob", "Low batt", "Eco GPS", "Track log",
+    "Zone 3 name", " rad.", " set GPS", " grid", " lat,lon", "Zone 4 name", " rad.", " set GPS", " grid", " lat,lon", L_M_ZONEB,
+    "Theme", "Compass", "Display off", L_M_DIMS, "Brightness", L_M_BOOTS, L_M_LED, L_M_SIDE1, L_M_SIDE2, "Time zone", "Clock", "Units", "Knob",
+    "Low batt", "Eco GPS", L_M_ECOKEY, L_M_GEOIDM, L_M_GEOIDO, "Track log",
     "Statistics", "Trip history", "Save+reset trip", "Erase track", "Cable link GPX", "Bluetooth", "Target", "Clear GPX route", "Factory reset", "Key guide", ("About v" UB_VER) };
+#else
+static const char *const mi_lab[MI_N] = {
+    "Profil", /* MI_PROF */
+    "Profilname", /* MI_PNAME */
+    "Rufzeichen", /* MI_CALL */
+    "SSID", /* MI_SSID */
+    "APRS-Symbol", /* MI_SYM */
+    "Kommentar", /* MI_COMM */
+    "Akku anh\200ngen", /* MI_BATT */
+    "Statustext", /* MI_STATXT */
+    "Objekt", /* MI_OBJNM */
+    "Rot. Kommentare", /* MI_ROTN */
+    "Kommentar 2", /* MI_ROT1 */
+    "Kommentar 3", /* MI_ROT2 */
+    "Auto-Bake", /* MI_AUTOB */
+    "Frequenz", /* MI_FREQ */
+    "TX power", /* MI_POW */
+    "Pfad", /* MI_PATH */
+    "Kurs + Tempo", /* MI_CSE */
+    "H\201he senden", /* MI_ALT */
+    "Strecke", /* MI_RAD */
+    "Min-Intervall", /* MI_MINIV */
+    "Im Stand", /* MI_STAND */
+    "Kurve ab", /* MI_CDEG */
+    "Kurventempo", /* MI_CKMH */
+    "Kurvenabstand", /* MI_CMINS */
+    "Ungenauigkeit", /* MI_AMBIG */
+    "SB-Startwerte", /* MI_SBDEF */
+    "Kanal pr\202fen", /* MI_CSMA */
+    "TX-Vorlauf", /* MI_TXD */
+    "Paket", /* MI_PKTF */
+    "Modus", /* MI_BCNMODE */
+    "Festintervall", /* MI_FIXEDIV */
+    "Prop. Pathing", /* MI_PROPP */
+    "GPS-Zeitschlitz", /* MI_TSLOT */
+    "Mic-E", /* MI_MICE */
+    "Telemetrie", /* MI_TELEM */
+    "QSY senden", /* MI_QSYON */
+    "QSY-Frequenz", /* MI_QSYFRQ */
+    "QSY CTCSS-Ton", /* MI_QSYTN */
+    "QSY-Ablage", /* MI_QSYOF */
+    " Radius", /* MI_Z1R */
+    " per GPS", /* MI_Z1GPS */
+    " Loc", /* MI_Z1GRID */
+    " Lat,Lon", /* MI_Z1LL */
+    " Radius", /* MI_Z2R */
+    " per GPS", /* MI_Z2GPS */
+    " Loc", /* MI_Z2GRID */
+    " Lat,Lon", /* MI_Z2LL */
+    "Zone 3 Name", /* MI_Z3N */
+    " Radius", /* MI_Z3R */
+    " per GPS", /* MI_Z3GPS */
+    " Loc", /* MI_Z3GRID */
+    " Lat,Lon", /* MI_Z3LL */
+    "Zone 4 Name", /* MI_Z4N */
+    " Radius", /* MI_Z4R */
+    " per GPS", /* MI_Z4GPS */
+    " Loc", /* MI_Z4GRID */
+    " Lat,Lon", /* MI_Z4LL */
+    "Bake am Rand", /* MI_ZONEB */
+    "Design", /* MI_THEME */
+    "Kompass", /* MI_COMPASS */
+    "Display aus", /* MI_DISP */
+    "Auto-Dimmen", /* MI_DIMS */
+    "Helligkeit", /* MI_BRI */
+    "Startbild-Dauer", /* MI_BOOTS */
+    "Status-LED", /* MI_LED */
+    "Taste S1", /* MI_SIDE1 */
+    "Taste S2", /* MI_SIDE2 */
+    "Zeitzone", /* MI_TZ */
+    "Uhr", /* MI_H12 */
+    "Einheiten", /* MI_UNITS */
+    "Drehknopf", /* MI_KNOB */
+    "Akku-Grenze", /* MI_LOWB */
+    "Eco-GPS", /* MI_ECO */
+    "Eco-Tasten", /* MI_ECOKEY */
+    "Geoid", /* MI_GEOIDM */
+    "Geoid-Offset", /* MI_GEOIDO */
+    "Track-Log", /* MI_GPX */
+    "Statistik", /* MI_STATS */
+    "Trip-Verlauf", /* MI_HIST */
+    "Trip sichern+neu", /* MI_SAVETRIP */
+    "Track l\201schen", /* MI_ERGPX */
+    "GPX per Kabel", /* MI_LINK */
+    "Bluetooth", /* MI_BLE */
+    "Ziel", /* MI_TGT */
+    "Route l\201schen", /* MI_RTCLR */
+    "Werksreset", /* MI_RESET */
+    "Tastenhilfe", /* MI_KEYS */
+    ("Info v" UB_VER) /* MI_ABOUT */
+};
+#endif
+#endif
 /* two lines of help (max 27 characters each) for every selectable item, shown in the footer box */
 #ifdef UB_HOST   /* v0.44: readable source of the help texts; the radio carries them packed (tools/mkhelp.py -> ub_help.h) */
+#ifndef UB_LANG_DE
 static const char *const mi_help[MI_N][2] = {
     { "Active quick profile: name,", "symbol, SSID, radius, power" },
     { "Rename this profile (shown", "on screen), up to 7 chars." },
@@ -571,9 +859,13 @@ static const char *const mi_help[MI_N][2] = {
     { "APRS map symbol for this", "profile: Car />, Jogger /[" },
     { "Free text sent after the", "position in every beacon." },
     { "Append battery voltage", "(e.g. 7.9V) to the comment." },
+    { "APRS status text (>text)", "sent via S1 or [1] STAT>." },
+    { "APRS object name (9 chars)", "sent via S2 or [2] OBJ." },
+    { "Rotate through 1 to 3", "comment slots on beacons." },
+    { "Second rotating comment", "slot (when Rot >= 2)." },
+    { "Third rotating comment", "slot (when Rot = 3)." },
     { "Master switch for automatic", "beacons (PTT still works)." },
-    { "APRS channel used for TX:", "EU 144.800 or regional." },
-    { "Own frequency in kHz when", "Frequency = Custom." },
+    { "IARU region and APRS TX", "channel (incl. Custom)." },
     { "Transmit power step. Lower", "saves battery, Max = reach." },
     { "Digipeater path: how far", "your beacon is relayed." },
     { "Send GPS course and speed", "in beacons, e.g. 090/045." },
@@ -581,11 +873,24 @@ static const char *const mi_help[MI_N][2] = {
     { "Beacon after moving this", "far (Smart Beaconing)." },
     { "Shortest time between two", "automatic beacons." },
     { "Beacon when standing still", "every 15 min to 24 h or Off" },
-    { "Turn beacon (8 s after the", "last one). Off = no turns." },
-    { "Turn beacons only above", "this speed (no GPS jitter)." },
+    { "Turn beacon angle (per", "profile). Off = no turns." },
+    { "Turn beacons only above", "this speed (per profile)." },
+    { "Min seconds before a turn", "beacon (per profile)." },
+    { "Position ambiguity (0-4", "digits, per profile)." },
+    { "Load recommended SmartB.", "defaults for this profile." },
     { "Listen before TX and wait", "while the channel is busy." },
     { "Flag preamble before data", "so receivers can lock on." },
     { "APRS position format:", "plain, compressed or Mic-E" },
+    { "SmartBeacon or simple", "fixed-interval TX mode." },
+    { "Interval in Fixed mode:", "30 s up to 30 minutes." },
+    { "Reduce digipeater hops on", "most beacons (direct/1/2)." },
+    { "GPS-synced second slot", "(0-59 s) or Off." },
+    { "Mic-E status code sent in", "destination callsign." },
+    { "Send APRS T# telemetry", "every 5/10/20th beacon." },
+    { "Prepend WB4APR QSY freq", "info to beacon comment." },
+    { "Voice QRG in kHz for QSY,", "e.g. 145450 (T06 OV)." },
+    { "Optional CTCSS tone for", "WB4APR QSY comment." },
+    { "Optional repeater offset", "for WB4APR QSY comment." },
     { "Quiet radius: no automatic", "beacons inside this circle." },
     { "Set the zone centre to", "your current GPS position." },
     { "Centre from a 4-10 char", "locator. Empty+OK: clear." },
@@ -604,17 +909,26 @@ static const char *const mi_help[MI_N][2] = {
     { "Set the zone centre to", "your current GPS position." },
     { "Centre from a 4-10 char", "locator. Empty+OK: clear." },
     { "Centre as lat,lon, e.g.", "51.05,4.04. Empty+OK: clear" },
+    { "Send a beacon when leaving", "a quiet zone (exit only)." },
     { "Colours. Auto Sun: Day by", "day, Night Red after dusk." },
     { "Compass rose: Heading up", "turns the card; North up." },
     { "Backlight turns off after", "this idle time (or never)." },
+    { "Dim backlight after idle", "time before screen off." },
     { "Backlight brightness. Lower", "values save battery." },
+    { "Custom SPI boot image", "duration (Off or 1-5 s)." },
+    { "Disable red TX status LED", "(stealth / car at night)." },
+    { "Upper side key S1 action", "(short press)." },
+    { "Lower side key S2 (short).", "Hold 3 s = Emergency SOS." },
     { "Local time offset from UTC", "for clock, date and stats." },
     { "Clock format: 24 hours or", "12 hours with am/pm." },
     { "Switch screen units between", "Metric and Imperial." },
     { "Top knob: Screens = turn to", "change screen; lists UP/DN." },
     { "Below this voltage auto", "beacons stop (PTT works)." },
     { "Power the GPS down while", "standing still > 5 min." },
-    { "Record your track in the", "GPX log (30,600 points)." },
+    { "Reset Eco standstill timer", "when any key is pressed." },
+    { "Geoid height correction:", "Auto EGM96, Manual or Off." },
+    { "Manual geoid height offset", "in metres (e.g. -47 m)." },
+    { "Record your track in the", "GPX log (22,185 points)." },
     { "Odometer and current trip;", "0 there resets the trip." },
     { "Browse saved trips: date,", "distance, speed, altitude." },
     { "Store the current trip in", "history, then start anew." },
@@ -627,6 +941,98 @@ static const char *const mi_help[MI_N][2] = {
     { "What every key does, one", "page per screen. UP/DN" },
     { "Version, credits, licence", "and flash safety info." },
 };
+#else
+static const char *const mi_help[MI_N][2] = {
+    { "Aktives Profil mit Name,", "Symbol, SSID und Leistung." }, /* MI_PROF */
+    { "Name dieses Profils,", "h\201chstens 7 Zeichen." }, /* MI_PNAME */
+    { "Dein Rufzeichen. Ohne", "wird nicht gesendet." }, /* MI_CALL */
+    { "Zahl hinter dem Rufzeichen,", "gilt nur f\202r dieses Profil." }, /* MI_SSID */
+    { "Symbol auf der APRS-Karte,", "gilt f\202r dieses Profil." }, /* MI_SYM */
+    { "Freier Text, geht mit", "jeder Bake mit." }, /* MI_COMM */
+    { "H\200ngt die Akkuspannung an", "den Kommentar (z. B. 7.9V)." }, /* MI_BATT */
+    { "APRS-Status, senden mit", "S1 oder [1] STAT>." }, /* MI_STATXT */
+    { "APRS-Objekt, 9 Zeichen,", "senden mit S2 oder [2] OBJ." }, /* MI_OBJNM */
+    { "1 bis 3 Kommentare im", "Wechsel senden." }, /* MI_ROTN */
+    { "Zweiter Text im Wechsel,", "nur bei 2 oder 3 Texten." }, /* MI_ROT1 */
+    { "Dritter Text im Wechsel,", "nur bei 3 Texten." }, /* MI_ROT2 */
+    { "Schaltet automatische Baken", "ein/aus. PTT geht immer." }, /* MI_AUTOB */
+    { "IARU-Region und Frequenz,", "auch eine eigene." }, /* MI_FREQ */
+    { "Sendeleistung. Weniger", "schont den Akku." }, /* MI_POW */
+    { "Digipeater-Pfad: wie weit", "die Bake weitergeht." }, /* MI_PATH */
+    { "Kurs und Tempo mitsenden,", "z. B. 090/045." }, /* MI_CSE */
+    { "GPS-H\201he in jeder Bake", "mitsenden (in Fu\206)." }, /* MI_ALT */
+    { "Bake nach dieser Strecke", "(SmartBeacon)." }, /* MI_RAD */
+    { "K\202rzeste Zeit zwischen", "zwei automatischen Baken." }, /* MI_MINIV */
+    { "Bake im Stand, alle", "15 min bis 24 h oder aus." }, /* MI_STAND */
+    { "Bake ab dieser Richtungs-", "\200nderung. Aus = keine." }, /* MI_CDEG */
+    { "Kurvenbake erst ab", "diesem Tempo." }, /* MI_CKMH */
+    { "Mindestzeit bis zur", "n\200chsten Kurvenbake." }, /* MI_CMINS */
+    { "Macht die gesendete", "Position absichtlich grob." }, /* MI_AMBIG */
+    { "Empfohlene SmartBeacon-", "Werte f\202r dieses Profil." }, /* MI_SBDEF */
+    { "H\201rt vor dem Senden und", "wartet, bis frei ist." }, /* MI_CSMA */
+    { "Vorlauf vor den Daten,", "damit Empf\200nger mitkommen." }, /* MI_TXD */
+    { "APRS-Format: normal,", "komprimiert oder Mic-E." }, /* MI_PKTF */
+    { "SmartBeacon oder Senden", "in festem Abstand." }, /* MI_BCNMODE */
+    { "Abstand im festen Modus,", "30 s bis 30 min." }, /* MI_FIXEDIV */
+    { "Die meisten Baken mit", "weniger Digipeatern senden." }, /* MI_PROPP */
+    { "Sendet zu fester Sekunde", "(0-59) nach GPS-Zeit." }, /* MI_TSLOT */
+    { "Mic-E-Statuscode im", "Zielrufzeichen." }, /* MI_MICE */
+    { "Telemetrie (T#) bei jeder", "5., 10. oder 20. Bake." }, /* MI_TELEM */
+    { "Sprachfrequenz vorn in", "den Kommentar schreiben." }, /* MI_QSYON */
+    { "Deine Sprachfrequenz in", "kHz, z. B. 145450." }, /* MI_QSYFRQ */
+    { "CTCSS-Ton f\202r QSY,", "wenn n\201tig." }, /* MI_QSYTN */
+    { "Relais-Ablage f\202r QSY,", "wenn n\201tig." }, /* MI_QSYOF */
+    { "Ruhezone: Im Kreis sendet", "das Ger\200t nicht von selbst." }, /* MI_Z1R */
+    { "Setzt die Mitte auf deine", "aktuelle GPS-Position." }, /* MI_Z1GPS */
+    { "Mitte als Locator, 4-10", "Zeichen. Leer+OK: l\201schen" }, /* MI_Z1GRID */
+    { "Mitte als Lat,Lon, z. B.", "51.05,4.04 Leer+OK: l\201sch." }, /* MI_Z1LL */
+    { "Ruhezone: Im Kreis sendet", "das Ger\200t nicht von selbst." }, /* MI_Z2R */
+    { "Setzt die Mitte auf deine", "aktuelle GPS-Position." }, /* MI_Z2GPS */
+    { "Mitte als Locator, 4-10", "Zeichen. Leer+OK: l\201schen" }, /* MI_Z2GRID */
+    { "Mitte als Lat,Lon, z. B.", "51.05,4.04 Leer+OK: l\201sch." }, /* MI_Z2LL */
+    { "Eigener Name der Zone,", "leer = Zone 3 (12 Zeichen)." }, /* MI_Z3N */
+    { "Ruhezone: Im Kreis sendet", "das Ger\200t nicht von selbst." }, /* MI_Z3R */
+    { "Setzt die Mitte auf deine", "aktuelle GPS-Position." }, /* MI_Z3GPS */
+    { "Mitte als Locator, 4-10", "Zeichen. Leer+OK: l\201schen" }, /* MI_Z3GRID */
+    { "Mitte als Lat,Lon, z. B.", "51.05,4.04 Leer+OK: l\201sch." }, /* MI_Z3LL */
+    { "Eigener Name der Zone,", "leer = Zone 4 (12 Zeichen)." }, /* MI_Z4N */
+    { "Ruhezone: Im Kreis sendet", "das Ger\200t nicht von selbst." }, /* MI_Z4R */
+    { "Setzt die Mitte auf deine", "aktuelle GPS-Position." }, /* MI_Z4GPS */
+    { "Mitte als Locator, 4-10", "Zeichen. Leer+OK: l\201schen" }, /* MI_Z4GRID */
+    { "Mitte als Lat,Lon, z. B.", "51.05,4.04 Leer+OK: l\201sch." }, /* MI_Z4LL */
+    { "Sendet eine Bake, wenn du", "eine Ruhezone verl\200sst." }, /* MI_ZONEB */
+    { "Farben. Auto-Sonne: tags", "hell, abends Nacht-Rot." }, /* MI_THEME */
+    { "Oben ist die Fahrtrichtung", "oder Norden." }, /* MI_COMPASS */
+    { "Licht geht nach dieser", "Zeit aus (oder nie)." }, /* MI_DISP */
+    { "Wird erst dunkler, bevor", "das Display ausgeht." }, /* MI_DIMS */
+    { "Helligkeit des Displays.", "Weniger schont den Akku." }, /* MI_BRI */
+    { "So lange steht das eigene", "Startbild (aus, 1-5 s)." }, /* MI_BOOTS */
+    { "Rote LED beim Senden", "ein/aus." }, /* MI_LED */
+    { "Obere Seitentaste,", "kurz dr\202cken." }, /* MI_SIDE1 */
+    { "Untere Seitentaste, kurz.", "3 s halten = SOS." }, /* MI_SIDE2 */
+    { "Abstand zu UTC f\202r Uhr,", "Datum und Statistik." }, /* MI_TZ */
+    { "Uhrzeit mit 24 Stunden", "oder 12 Stunden (am/pm)." }, /* MI_H12 */
+    { "Metrisch (km) oder", "imperial (Meilen)." }, /* MI_UNITS */
+    { "Drehen wechselt den", "Schirm, in Listen auf/ab." }, /* MI_KNOB */
+    { "Darunter keine Auto-Baken,", "PTT geht weiter." }, /* MI_LOWB */
+    { "GPS schl\200ft nach mehr als", "5 min Stillstand." }, /* MI_ECO */
+    { "Jede Taste startet die", "5 min von Eco-GPS neu." }, /* MI_ECOKEY */
+    { "H\201henkorrektur: Auto,", "Manuell oder Aus." }, /* MI_GEOIDM */
+    { "Eigene H\201henkorrektur in", "Metern, z. B. -47 m." }, /* MI_GEOIDO */
+    { "Zeichnet deine Strecke", "auf (22.185 Punkte)." }, /* MI_GPX */
+    { "Gesamt und aktueller Trip.", "0 setzt den Trip zur\202ck." }, /* MI_STATS */
+    { "Gespeicherte Trips mit", "Datum, Strecke und Tempo." }, /* MI_HIST */
+    { "Speichert den Trip und", "beginnt einen neuen." }, /* MI_SAVETRIP */
+    { "L\201scht alle Trackpunkte", "(fragt vorher nach)." }, /* MI_ERGPX */
+    { "GPX per Kabel auf die", "Webseite holen, nur lesen." }, /* MI_LINK */
+    { "Verbindung zur Webseite.", "GPS macht solange Pause." }, /* MI_BLE */
+    { "Ziel als Locator, 4-10", "Zeichen. Parkplatz: Taste 0" }, /* MI_TGT */
+    { "Entfernt die Route von der", "Webseite aus der Karte." }, /* MI_RTCLR */
+    { "Setzt alles zur\202ck, auch", "Statistik (fragt nach)." }, /* MI_RESET */
+    { "Alle Tasten, eine Seite", "je Bildschirm. AUF/AB" }, /* MI_KEYS */
+    { "Version, Dank, Lizenz und", "Flash-Sicherheit." }, /* MI_ABOUT */
+};
+#endif
 #endif
 static uint32_t mi, mi_top, settings_dirty, confirm_item, sub_item, sub_i, sub_top;
 /* zone items: kind 0 name (zones 3/4 only), 1 radius, 2 set GPS, 3 grid, 4 lat,lon; 9 = not a zone item */
@@ -639,9 +1045,13 @@ static uint32_t zkind(uint32_t i, uint32_t *z)
 static uint32_t zone_of(uint32_t i) { uint32_t z; zkind(i, &z); return z; }
 static uint32_t zk(uint32_t i) { uint32_t z; return zkind(i, &z); }
 static uint32_t edit_is_grid(uint32_t i) { return i == MI_TGT || zk(i) == 3u; }   /* Maidenhead locator fields */
+#include "ub_help.h"
+static void hz_put(uint32_t k);
+static uint32_t hz_into(uint32_t k,uint32_t at);
 static void mi_label(uint32_t i, char *o)
 {
-    uint32_t n = 0; const char *s = mi_lab[i];
+    hz_put(i);
+    uint32_t n = 0; const char *s = L;
     if (zk(i) >= 1u && zk(i) <= 4u) { const char *z = ub_zone_name(&S, zone_of(i)); uint32_t zl = 0; while (z[zl]) zl++;
         if (zl > 6u) { o[n++] = 'Z'; o[n++] = (char)('1' + zone_of(i)); }          /* v0.43: a long zone name would push the value off the row */
         else while (*z && n < 12u) o[n++] = *z++; }
@@ -649,127 +1059,289 @@ static void mi_label(uint32_t i, char *o)
     o[n] = 0;
 }
 static const uint8_t corner_tab[5] = { 0, 20, 30, 45, 60 };
-static uint32_t opt_count(uint32_t i)
+static uint8_t freq_st, freq_pick_r;
+static const char *const reg_nm[3] = { "IARU-Region 1", "IARU-Region 2", "IARU-Region 3" };
+static const char *const r1_nm[3] = { "144.800", "432.500", "Custom" };
+static const char *const r2_nm[4] = { "144.390", "144.930 AR/UY", "145.570 BR", "Custom" };
+static const char *const r3_nm[8] = { "144.390 SEA", "144.575 NZ", "144.640 CN", "144.660 JP", "145.175 AU", "431.040 JP", "439.100 AU", "Custom" };
+static const char *const *const rf_nm[3] = { r1_nm, r2_nm, r3_nm };
+#ifdef UB_HOST
+#ifdef UB_LANG_DE
+static const char *const reg_desc[3][2] = {
+    { "Europa, Afrika, Nahost", "OK: Frequenzen w\x80hlen" },
+    { "Nord- und S\x82" "damerika", "OK: Frequenzen w\x80hlen" },
+    { "Asien und Ozeanien", "OK: Frequenzen w\x80hlen" },
+};
+static const char *const r1_desc[3][2] = {
+    { "Europa, S\x82" "dafrika", "Hauptfrequenz 2 m" },
+    { "Europa, Afrika, Nahost", "APRS auf 70 cm" },
+    { "Eigene Frequenz in kHz", "z. B. 144800" },
+};
+static const char *const r2_desc[4][2] = {
+    { "USA, Kanada, Argentinien,", "Uruguay, Mexiko, CO, CL" },
+    { "Argentinien, Uruguay", "Weiterer Kanal 2 m" },
+    { "Brasilien", "Landeskanal 2 m" },
+    { "Eigene Frequenz in kHz", "z. B. 144390" },
+};
+static const char *const r3_desc[8][2] = {
+    { "S\x82" "dostasien: Malaysia,", "Thailand, Indonesien u. a." },
+    { "Neuseeland", "Landeskanal 2 m" },
+    { "China, Taiwan", "Landeskanal 2 m" },
+    { "Japan, 1200 Baud", "Landeskanal 2 m" },
+    { "Australien", "Landeskanal 2 m" },
+    { "Japan, 1200 Baud", "Landeskanal 70 cm" },
+    { "Australien", "Landeskanal 70 cm" },
+    { "Eigene Frequenz in kHz", "z. B. 144660" },
+};
+static const char *const ssid_nm[16] = {
+    "Basis", "Zusatz", "Zusatz", "Zusatz", "Fahrrad", "Sonst./App", "Satellit", "Handfunk",
+    "Boot", "Mobil/Auto", "IGate", "Ballon", "Tracker", "Wetter", "LKW", "Zusatz"
+};
+#else
+static const char *const reg_desc[3][2] = {
+    { "Europe, Africa, Mid. East", "OK: choose frequency" },
+    { "North and South America", "OK: choose frequency" },
+    { "Asia and Oceania", "OK: choose frequency" },
+};
+static const char *const r1_desc[3][2] = {
+    { "Europe, South Africa", "Main 2 m channel" },
+    { "Europe, Africa, Mid. East", "APRS on 70 cm" },
+    { "Own frequency in kHz", "e.g. 144800" },
+};
+static const char *const r2_desc[4][2] = {
+    { "USA, Canada, Argentina,", "Uruguay, Mexico, CO, CL" },
+    { "Argentina, Uruguay", "Additional 2 m channel" },
+    { "Brazil", "National 2 m channel" },
+    { "Own frequency in kHz", "e.g. 144390" },
+};
+static const char *const r3_desc[8][2] = {
+    { "Southeast Asia: Malaysia,", "Thailand, Indonesia, more" },
+    { "New Zealand", "National 2 m channel" },
+    { "China, Taiwan", "National 2 m channel" },
+    { "Japan, 1200 baud", "National 2 m channel" },
+    { "Australia", "National 2 m channel" },
+    { "Japan, 1200 baud", "National 70 cm channel" },
+    { "Australia", "National 70 cm channel" },
+    { "Own frequency in kHz", "e.g. 144660" },
+};
+static const char *const ssid_nm[16] = {
+    "Primary", "Additional", "Additional", "Additional", "Bike", "Other/App", "Satellite", "Handheld",
+    "Boat", "Mobile", "IGate", "Balloon", "Tracker", "Weather", "Truck", "Additional"
+};
+#endif
+static void freq_desc_ref(uint32_t st, uint32_t r, uint32_t k, const char **l1, const char **l2)
 {
-    switch (i) {
-    case MI_PROF: case MI_PATH: case MI_THEME: return 4;
-    case MI_STAND: return UB_NSTAND;
-    case MI_SSID: return 16;
-    case MI_SYM: return UB_NSYM;
-    case MI_BATT: case MI_CSE: case MI_ALT: case MI_CSMA: case MI_ECO: case MI_GPX: case MI_H12: case MI_UNITS: case MI_KNOB: case MI_MINIV: case MI_COMPASS: case MI_AUTOB: case MI_BLE: return 2;
-    case MI_FREQ: case MI_RAD: return 6;
-    case MI_POW: case MI_CDEG: case MI_Z1R: case MI_Z2R: case MI_Z3R: case MI_Z4R: case MI_DISP: return 5;
-    case MI_CKMH: case MI_BRI: return 10;
-    case MI_TXD: case MI_PKTF: return 3;
-    case MI_TZ: return 53;
-    case MI_LOWB: return 15;
-    default: return 0;
-    }
+    if (!st) { *l1 = reg_desc[k % 3u][0]; *l2 = reg_desc[k % 3u][1]; return; }
+    if (r == 0u) { *l1 = r1_desc[k % 3u][0]; *l2 = r1_desc[k % 3u][1]; }
+    else if (r == 1u) { *l1 = r2_desc[k % 4u][0]; *l2 = r2_desc[k % 4u][1]; }
+    else { *l1 = r3_desc[k % 8u][0]; *l2 = r3_desc[k % 8u][1]; }
 }
+#endif
+static uint32_t freq_desc_idx(uint32_t st,uint32_t r,uint32_t k){ return HZ_RADIO+2u*(!st?k%3u:r==0u?3u+k%3u:r==1u?6u+k%4u:10u+k%8u); }
+/* Menu option counts: zero means action/editor, Freq depends on IARU region. */
+static const uint8_t opt_counts[MI_N] = {
+    [MI_PROF] = 4,
+    [MI_PATH] = 4,
+    [MI_THEME] = 4,
+    [MI_TELEM] = 4,
+    [MI_ROTN] = 3,
+    [MI_GEOIDM] = 3,
+    [MI_BOOTS] = 6,
+    [MI_SIDE1] = 6,
+    [MI_SIDE2] = 6,
+    [MI_DIMS] = 5,
+    [MI_FIXEDIV] = UB_NFIXED,
+    [MI_TSLOT] = 61,
+    [MI_MICE] = 7,
+    [MI_QSYTN] = UB_NCTCSS,
+    [MI_QSYOF] = UB_NQSYOFF,
+    [MI_GEOIDO] = 201,
+    [MI_BCNMODE] = 2,
+    [MI_PROPP] = 2,
+    [MI_QSYON] = 2,
+    [MI_ZONEB] = 2,
+    [MI_LED] = 2,
+    [MI_ECOKEY] = 2,
+    [MI_STAND] = UB_NSTAND,
+    [MI_SSID] = 16,
+    [MI_SYM] = UB_NSYM,
+    [MI_BATT] = 2,
+    [MI_CSE] = 2,
+    [MI_ALT] = 2,
+    [MI_CSMA] = 2,
+    [MI_ECO] = 2,
+    [MI_GPX] = 2,
+    [MI_H12] = 2,
+    [MI_UNITS] = 2,
+    [MI_KNOB] = 2,
+    [MI_COMPASS] = 2,
+    [MI_AUTOB] = 2,
+    [MI_BLE] = 2,
+    [MI_MINIV] = UB_NMINIV,
+    [MI_RAD] = 6,
+    [MI_POW] = 5,
+    [MI_CDEG] = 5,
+    [MI_CMINS] = 5,
+    [MI_AMBIG] = 5,
+    [MI_Z1R] = 5,
+    [MI_Z2R] = 5,
+    [MI_Z3R] = 5,
+    [MI_Z4R] = 5,
+    [MI_DISP] = 5,
+    [MI_CKMH] = UB_NCKMH,
+    [MI_BRI] = 10,
+    [MI_TXD] = 3,
+    [MI_PKTF] = 3,
+    [MI_TZ] = 53,
+    [MI_LOWB] = 15,
+};
+static uint32_t opt_count(uint32_t i) { return i==MI_FREQ ? ub_reg_nfreq(S.region) : i<MI_N ? opt_counts[i] : 0u; }
+/* Simple direct menu values reuse the BLE field descriptor. UI-only runtime actions and transformed values remain explicitly handled. */
+static const uint8_t opt_bs[MI_N] = {
+    [MI_PROF] = UB_BS_PROF,
+    [MI_SSID] = UB_BS_SSID,
+    [MI_BATT] = UB_BS_BATT,
+    [MI_CSE] = UB_BS_TELCSE,
+    [MI_ALT] = UB_BS_TELALT,
+    [MI_CSMA] = UB_BS_CSMA,
+    [MI_ECO] = UB_BS_ECO,
+    [MI_GPX] = UB_BS_GPX,
+    [MI_H12] = UB_BS_H12,
+    [MI_UNITS] = UB_BS_UNITS,
+    [MI_COMPASS] = UB_BS_COMPASS,
+    [MI_RAD] = UB_BS_RADIUS,
+    [MI_POW] = UB_BS_POWER,
+    [MI_PATH] = UB_BS_PATH,
+    [MI_AUTOB] = UB_BS_AUTOB,
+    [MI_THEME] = UB_BS_THEME,
+    [MI_DISP] = UB_BS_DISP,
+    [MI_TXD] = UB_BS_TXD,
+    [MI_BCNMODE] = UB_BS_BCN_MODE,
+    [MI_FIXEDIV] = UB_BS_FIXED_IV,
+    [MI_PROPP] = UB_BS_PROP_PATH,
+    [MI_TSLOT] = UB_BS_TIMESLOT,
+    [MI_MICE] = UB_BS_MICE_MSG,
+    [MI_TELEM] = UB_BS_TELEM_IV,
+    [MI_QSYON] = UB_BS_QSY_ON,
+    [MI_QSYTN] = UB_BS_QSY_TONE,
+    [MI_QSYOF] = UB_BS_QSY_OFF,
+    [MI_ZONEB] = UB_BS_ZONE_BCN,
+    [MI_DIMS] = UB_BS_DIM_S,
+    [MI_BOOTS] = UB_BS_BOOT_S,
+    [MI_SIDE1] = UB_BS_SIDE1,
+    [MI_SIDE2] = UB_BS_SIDE2,
+    [MI_GEOIDM] = UB_BS_GEOID_MODE,
+};
+static uint8_t *opt_byte(uint32_t i) { return i<MI_N && opt_bs[i] ? ub_cfg_simple_byte(&S,opt_bs[i]) : 0; }
 static uint32_t opt_get(uint32_t i)
 {
+    uint8_t *p=opt_byte(i);
+    if(p){ uint32_t n=opt_count(i),v=*p; if(v<n)return v;
+        if(i==MI_BOOTS)return 3u;
+        if(i==MI_TSLOT||i==MI_MICE||i==MI_QSYTN||i==MI_QSYOF||i==MI_GEOIDM)return 0u;
+        return v%n; }
     switch (i) {
-    case MI_PROF: return S.prof & 3u;
-    case MI_SSID: return P.ssid & 15u;
     case MI_SYM: return sym_index(P.st, P.sc);
-    case MI_BATT: return S.app_batt & 1u;
-    case MI_CSE: return S.tel_cse & 1u;
-    case MI_ALT: return S.tel_alt & 1u;
-    case MI_CSMA: return S.csma & 1u;
-    case MI_ECO: return S.eco & 1u;
-    case MI_GPX: return S.gpx_on & 1u;
-    case MI_H12: return S.h12 & 1u;
-    case MI_UNITS: return S.imperial & 1u;
     case MI_KNOB: return S.knob_off & 1u;
-    case MI_MINIV: return S.min_iv_i & 1u;
-    case MI_COMPASS: return S.compass_up & 1u;
-    case MI_FREQ: return S.freq_i % 6u;
-    case MI_RAD: return P.radius_i % 6u;
-    case MI_POW: return P.power % 5u;
-    case MI_PATH: return S.path & 3u;
-    case MI_STAND: return S.stand_i < UB_NSTAND ? S.stand_i : 2u;
-    case MI_CDEG: { uint32_t k = 0; while (k < 5u && corner_tab[k] != S.corner_deg) k++; return k % 5u; }
+    case MI_MINIV: return P_MINIV;
+    case MI_FREQ: return S.freq_r < ub_reg_nfreq(S.region) ? S.freq_r : 0u;
+    case MI_STAND: return P_STAND;
+    case MI_CDEG: { uint32_t k = 0; while (k < 5u && corner_tab[k] != P_CDEG) k++; return k % 5u; }
+    case MI_CMINS: { uint32_t k = 0; while (k < UB_NCMINS && ub_cmin_s[k] != P_CMINS) k++; return k < UB_NCMINS ? k : 2u; }
+    case MI_AMBIG: return P_AMBIG <= 4u ? P_AMBIG : 0u;
     case MI_Z1R: case MI_Z2R: case MI_Z3R: case MI_Z4R: return ub_zone(&S, zone_of(i))->radius_i % 5u;
-    case MI_AUTOB: return S.auto_beacon & 1u;
     case MI_BLE: return ble_on & 1u;
-    case MI_THEME: return S.theme & 3u;
-    case MI_DISP: return S.disp_i % 5u;
-    case MI_CKMH: return S.corner_kmh >= 5u && S.corner_kmh <= 50u ? S.corner_kmh / 5u - 1u : 2u;
+    case MI_CKMH: { uint32_t k = 0; while (k < UB_NCKMH && ub_ckmh[k] != P_CKMH) k++; return k < UB_NCKMH ? k : 3u; }
     case MI_BRI: return S.bright >= 10u && S.bright <= 100u ? S.bright / 10u - 1u : 7u;
-    case MI_TXD: return S.txd_i % 3u;
     case MI_PKTF: return E.pkt_fmt % 3u;
     case MI_TZ: return (uint32_t)(S.tz_half + 24) % 53u;
     case MI_LOWB: return S.lowbatt_dv >= 60u && S.lowbatt_dv <= 74u ? S.lowbatt_dv - 60u : 8u;
+    case MI_ROTN: return S.rot_n >= 1u && S.rot_n <= 3u ? S.rot_n - 1u : 0u;
+    case MI_LED: return S.led_off ? 0u : 1u;
+    case MI_ECOKEY: return S.eco_key_rst & 1u;
+    case MI_GEOIDO: return (uint32_t)((int32_t)S.geoid_off + 100) % 201u;
     default: return 0;
     }
 }
 static void opt_set(uint32_t i, uint32_t k)
 {
+    uint8_t *p=opt_byte(i);
+    if(p){ *p=(uint8_t)k; if(i==MI_THEME){pal_set(theme_now());if(!bl_dark)bl_on();} settings_dirty=1; return; }
     switch (i) {
-    case MI_PROF: S.prof = (uint8_t)k; break;
-    case MI_SSID: P.ssid = (uint8_t)k; break;
     case MI_SYM: P.st = sym_tab[k][0]; P.sc = sym_tab[k][1]; break;
-    case MI_BATT: S.app_batt = (uint8_t)k; break;
-    case MI_CSE: S.tel_cse = (uint8_t)k; break;
-    case MI_ALT: S.tel_alt = (uint8_t)k; break;
-    case MI_CSMA: S.csma = (uint8_t)k; break;
-    case MI_ECO: S.eco = (uint8_t)k; break;
-    case MI_GPX: S.gpx_on = (uint8_t)k; break;
-    case MI_H12: S.h12 = (uint8_t)k; break;
-    case MI_UNITS: S.imperial = (uint8_t)k; break;
     case MI_KNOB: S.knob_off = (uint8_t)k; break;
-    case MI_MINIV: S.min_iv_i = (uint8_t)k; break;
-    case MI_COMPASS: S.compass_up = (uint8_t)k; break;
-    case MI_FREQ: S.freq_i = (uint8_t)k; break;
-    case MI_RAD: P.radius_i = (uint8_t)k; break;
-    case MI_POW: P.power = (uint8_t)k; break;
-    case MI_PATH: S.path = (uint8_t)k; break;
-    case MI_STAND: S.stand_i = (uint8_t)k; break;
-    case MI_CDEG: S.corner_deg = corner_tab[k % 5u]; break;
+    case MI_MINIV: S.p_min_iv_i[S.prof & 3u] = (uint8_t)(k % UB_NMINIV); S.min_iv_i = k <= 1u ? (uint8_t)k : 1u; break;
+    case MI_FREQ: { uint8_t b = (uint8_t)(k % ub_reg_nfreq(S.region)); ub_ble_set(&S, UB_BS_FREQR, &b, 1u); } break;
+    case MI_STAND: S.p_stand_i[S.prof & 3u] = (uint8_t)k; S.stand_i = (uint8_t)k; break;
+    case MI_CDEG: S.p_cdeg[S.prof & 3u] = corner_tab[k % 5u]; S.corner_deg = corner_tab[k % 5u]; break;
+    case MI_CMINS: S.p_cmin_s[S.prof & 3u] = ub_cmin_s[k % UB_NCMINS]; break;
+    case MI_AMBIG: S.p_ambig[S.prof & 3u] = (uint8_t)(k <= 4u ? k : 0u); break;
     case MI_Z1R: case MI_Z2R: case MI_Z3R: case MI_Z4R: ub_zone(&S, zone_of(i))->radius_i = (uint8_t)k; break;
-    case MI_AUTOB: S.auto_beacon = (uint8_t)k; break;
     case MI_BLE: ble_set(k); return;   /* runtime only: Bluetooth starts Off after every power-on */
-    case MI_THEME: S.theme = (uint8_t)k; pal_set(theme_now()); break;
-    case MI_DISP: S.disp_i = (uint8_t)k; break;
-    case MI_CKMH: S.corner_kmh = (uint8_t)((k + 1u) * 5u); break;
+    case MI_CKMH: S.p_ckmh[S.prof & 3u] = ub_ckmh[k % UB_NCKMH]; S.corner_kmh = ub_ckmh[k % UB_NCKMH]; break;
     case MI_BRI: S.bright = (uint8_t)((k + 1u) * 10u); bl_on(); break;
-    case MI_TXD: S.txd_i = (uint8_t)k; break;
     case MI_PKTF: E.pkt_fmt = (uint8_t)k; ext_dirty = 1; break;
     case MI_TZ: S.tz_half = (int8_t)((int32_t)k - 24); break;
     case MI_LOWB: S.lowbatt_dv = (uint8_t)(60u + k); break;
+    case MI_ROTN: S.rot_n = (uint8_t)(k + 1u); break;
+    case MI_LED: S.led_off = (uint8_t)(k ? 0u : 1u); break;
+    case MI_ECOKEY: S.eco_key_rst = (uint8_t)k; break;
+    case MI_GEOIDO: S.geoid_off = (int8_t)((int32_t)k - 100); break;
     default: return;
     }
     settings_dirty = 1;
 }
+static uint32_t opt_num(uint32_t n,const char *suffix) { return lput(lnum(0,n,1),suffix); }
 static uint32_t opt_label(uint32_t i, uint32_t k)          /* option text into L, returns its length */
 {
     uint32_t a = 0; lclr();
     switch (i) {
     case MI_PROF: a = lput(0, S.p[k & 3u].name); break;
-    case MI_SSID: a = lnum(0, k, 1); break;
+    case MI_SSID: a = lnum(0, k, 1); L[a++] = ' '; a = hz_into(HZ_SSID+(k&15u),a); break;
     case MI_SYM: a = lput(0, sym_nm[k]); L[a++] = ' '; a = lput(a, sym_tab[k]); break;
     case MI_BATT: case MI_CSE: case MI_ALT: case MI_CSMA: case MI_ECO: case MI_GPX: case MI_BLE: a = lput(0, k ? "On" : "Off"); break;
     case MI_H12: a = lput(0, k ? "12h" : "24h"); break;
-    case MI_UNITS: a = lput(0, k ? "Imperial mi/mph" : "Metric km/h"); break;
-    case MI_KNOB: a = lput(0, k ? "Off" : "Screens"); break;
-    case MI_MINIV: a = lnum(0, min_iv_s[k & 1u], 1); a = lput(a, " s"); break;
-    case MI_COMPASS: a = lput(0, k ? "Heading up" : "North up"); break;
-    case MI_FREQ: a = lput(0, freq_nm[k % 6u]); break;
+    case MI_UNITS: a = lput(0, k ? "Imperial mi/mph" : L_TEXT("Metric km/h", "Metrisch km/h")); break;
+    case MI_KNOB: a = lput(0, k ? L_OFF : L_TEXT("Screens", "Seiten")); break;
+    case MI_MINIV: a = opt_num(ub_min_iv_s[k % UB_NMINIV], " s"); break;
+    case MI_COMPASS: a = lput(0, k ? L_TEXT("Heading up", "Fahrt oben") : L_TEXT("North up", "Nord oben")); break;
+    case MI_FREQ: {
+        uint32_t r = S.region < UB_NREG ? S.region : 0u, n = ub_reg_nfreq(r), idx = k % n;
+        if (ub_reg_is_custom(r, idx)) {
+            a = lput(0, "Custom "); a = lnum(a, S.custom_f / 100000u, 3); L[a++] = '.'; a = lnum(a, (S.custom_f % 100000u) / 100u, 3);
+        } else a = lput(0, rf_nm[r][idx]);
+    } break;
     case MI_RAD: a = dist_cmp(0, radius_m[k % 6u]); break;
     case MI_POW: a = lput(0, pow_nm[k % 5u]); break;
     case MI_PATH: a = lput(0, path_nm[k & 3u]); break;
-    case MI_STAND: { uint32_t mn = stand_min[k % UB_NSTAND]; if (!mn) a = lput(0, "Off"); else if (mn < 120u) { a = lnum(0, mn, 1); a = lput(a, " min"); } else { a = lnum(0, mn / 60u, 1); a = lput(a, " h"); } } break;
-    case MI_CDEG: if (corner_tab[k % 5u]) { a = lnum(0, corner_tab[k % 5u], 1); a = lput(a, " deg"); } else a = lput(0, "Off"); break;
-    case MI_AUTOB: a = lput(0, k ? "On (auto beacons)" : "Off (PTT only)"); break;
-    case MI_Z1R: case MI_Z2R: case MI_Z3R: case MI_Z4R: { uint32_t r = zone_m[k % 5u]; if (!r) a = lput(0, "Off"); else a = dist_cmp(0, r); } break;
+    case MI_STAND: { uint32_t mn = stand_min[k % UB_NSTAND]; if (!mn) a = lput(0, L_OFF); else if (mn < 120u) { a = opt_num(mn, " min"); } else { a = opt_num(mn / 60u, " h"); } } break;
+    case MI_CDEG: if (corner_tab[k % 5u]) { a = opt_num(corner_tab[k % 5u], " deg"); } else a = lput(0, L_OFF); break;
+    case MI_CMINS: a = opt_num(ub_cmin_s[k % UB_NCMINS], " s"); break;
+    case MI_AMBIG: { static const char *const an[5] = { L_EXACT, "1 (ca. 200 m)", "2 (ca. 2 km)", "3 (ca. 19 km)", "4 (ca. 111 km)" }; a = lput(0, an[k % 5u]); } break;
+    case MI_AUTOB: a = lput(0, k ? L_TEXT("On (auto beacons)", "Ein") : L_TEXT("Off (PTT only)", "Aus (nur PTT)")); break;
+    case MI_Z1R: case MI_Z2R: case MI_Z3R: case MI_Z4R: { uint32_t r = zone_m[k % 5u]; if (!r) a = lput(0, L_OFF); else a = dist_cmp(0, r); } break;
     case MI_THEME: a = lput(0, theme_nm[k & 3u]); break;
-    case MI_DISP: if (disp_s[k % 5u]) { a = lnum(0, disp_s[k % 5u], 1); a = lput(a, " s"); } else a = lput(0, "Never"); break;
-    case MI_CKMH: a = lnum(0, ub_speed10((k + 1u) * 50u, (int)S.imperial) / 10u, 1); a = lput(a, S.imperial ? " mph" : " km/h"); break;
-    case MI_BRI: a = lnum(0, (k + 1u) * 10u, 1); a = lput(a, " %"); break;
-    case MI_TXD: a = lnum(0, txd_ms[k % 3u], 1); a = lput(a, " ms"); break;
-    case MI_PKTF: a = lput(0, k == 1u ? "Compressed" : k == 2u ? "Mic-E" : "Uncompressed"); break;
+    case MI_DISP: if (disp_s[k % 5u]) { a = opt_num(disp_s[k % 5u], " s"); } else a = lput(0, L_TEXT("Never", "Nie")); break;
+    case MI_CKMH: a = opt_num(ub_speed10((uint32_t)ub_ckmh[k % UB_NCKMH] * 10u, (int)S.imperial) / 10u, S.imperial ? " mph" : " km/h"); break;
+    case MI_BRI: a = opt_num((k + 1u) * 10u, " %"); break;
+    case MI_TXD: a = opt_num(txd_ms[k % 3u], " ms"); break;
+    case MI_PKTF: a = lput(0, k == 1u ? L_TEXT("Compressed", "Komprimiert") : k == 2u ? "Mic-E" : L_TEXT("Uncompressed", "Unkomprimiert")); break;
     case MI_TZ: { int32_t h = (int32_t)k - 24; a = lput(0, "UTC"); if (h) { L[a++] = h < 0 ? '-' : '+'; if (h < 0) h = -h; a = lnum(a, (uint32_t)h / 2u, 1); if (h & 1) a = lput(a, ":30"); } } break;
     case MI_LOWB: { uint32_t v = 60u + k; a = lnum(0, v / 10u, 1); L[a++] = '.'; a = lnum(a, v % 10u, 1); a = lput(a, " V"); } break;
+    case MI_PROPP: case MI_QSYON: case MI_ZONEB: case MI_LED: case MI_ECOKEY: a = lput(0, k ? L_ON : L_OFF); break;
+    case MI_ROTN: a = lnum(0, k + 1u, 1); break;
+    case MI_BCNMODE: a = lput(0, k ? L_BM_FIXED : L_BM_SMART); break;
+    case MI_FIXEDIV: { uint32_t s = ub_fixed_s[k % UB_NFIXED]; if (s < 60u) { a = opt_num(s, " s"); } else { a = opt_num(s / 60u, " min"); } } break;
+    case MI_TSLOT: if (!k) a = lput(0, L_OFF); else { a = lput(0, ":"); a = lnum(a, k - 1u, 2); } break;
+    case MI_MICE: { static const char *const mn[7] = { "En Route", "In Svc", "Return", "Commit", "Special", "Priority", "Off Duty" }; a = lput(0, mn[k % 7u]); } break;
+    case MI_TELEM: { static const char *const tn[4] = { "Off", "1/5", "1/10", "1/20" }; a = lput(0, tn[k & 3u]); } break;
+    case MI_QSYTN: if (!k) a = lput(0, L_OFF); else { uint32_t t = ub_ctcss_t10[k % UB_NCTCSS]; a = lnum(0, t / 10u, 1); L[a++] = '.'; a = lnum(a, t % 10u, 1); } break;
+    case MI_QSYOF: if (!k) a = lput(0, "Simplex"); else { int32_t ov = ub_qsy_off[k % UB_NQSYOFF]; L[a++] = ov < 0 ? '-' : '+'; a = lnum(a, (uint32_t)(ov < 0 ? -ov : ov), 3); } break;
+    case MI_DIMS: if (dim_s[k % 5u]) { a = opt_num(dim_s[k % 5u], " s"); } else a = lput(0, L_OFF); break;
+    case MI_BOOTS: if (!k) a = lput(0, L_OFF); else { a = opt_num(k, " s"); } break;
+    case MI_SIDE1: case MI_SIDE2: a = lput(0, act_nm[k % 6u]); break;
+    case MI_GEOIDM: a = lput(0, k == 1u ? L_GEO_MAN : k == 2u ? L_GEO_OFF : L_GEO_AUTO); break;
+    case MI_GEOIDO: { int32_t ov = (int32_t)k - 100; if (ov > 0) L[a++] = '+'; a = lsnum(a, ov); a = lput(a, " m"); } break;
     default: break;
     }
     L[a] = 0; return a;
@@ -779,23 +1351,45 @@ static uint32_t mi_val(uint32_t i, char *o)                 /* value text of a m
     uint32_t a = 0, col = C_CYAN;
     if (opt_count(i)) {
         a = opt_label(i, opt_get(i));
-        if (i == MI_UNITS) { lclr(); a = lput(0, opt_get(i) ? "Imperial" : "Metric"); L[a] = 0; }
-        if (opt_count(i) == 2u && i != MI_H12 && i != MI_UNITS && i != MI_KNOB && i != MI_MINIV && i != MI_COMPASS) col = opt_get(i) ? C_GREEN : C_DIM;
-        if (i == MI_AUTOB) { lclr(); a = lput(0, opt_get(i) ? "On" : "Off"); L[a] = 0; }
-        if (i == MI_BLE && ble_link()) { lclr(); a = lput(0, "Linked"); L[a] = 0; col = C_BLUE; }
+        if (i == MI_UNITS) { lclr(); a = lput(0, opt_get(i) ? "Imperial" : L_TEXT("Metric", "Metrisch")); L[a] = 0; }
+        if (opt_count(i) == 2u && i != MI_H12 && i != MI_UNITS && i != MI_KNOB && i != MI_MINIV && i != MI_COMPASS && i != MI_BCNMODE) {
+            uint32_t on = opt_get(i); col = on ? C_GREEN : C_DIM;
+            lclr(); a = lput(0, on ? L_TEXT("[ON]", "[EIN]") : L_TEXT("[OFF]", "[AUS]")); L[a] = 0;
+        }
+        if (i == MI_AUTOB) { lclr(); a = lput(0, opt_get(i) ? L_TEXT("[ON]", "[EIN]") : L_TEXT("[OFF]", "[AUS]")); L[a] = 0; }
+        if (i == MI_BLE && ble_active()) { lclr(); a = lput(0, L_TEXT("Linked", "Aktiv")); L[a] = 0; col = C_BLUE; }
         if (i == MI_SYM) { lclr(); a = lput(0, sym_tab[opt_get(i)]); L[a] = 0; }   /* code only: the pictogram sits beside it */
+        if (i == MI_SSID) { lclr(); a = lnum(0, opt_get(i), 1); L[a] = 0; }
+        if (i == MI_FREQ) {
+            uint32_t f = cur_freq();
+            lclr(); a = lput(0, "R"); a = lnum(a, S.region + 1u, 1); L[a++] = ' ';
+            a = lnum(a, f / 100000u, 3); L[a++] = '.'; a = lnum(a, (f % 100000u) / 100u, 3); L[a] = 0;
+            if (!ub_tx_band_ok(f, S.region)) col = C_RED;
+        }
+        if (i == MI_AMBIG) { lclr(); uint32_t am = P_AMBIG;
+#ifdef UB_LANG_DE
+            static const char *const amb_menu[5] = { L_EXACT, "200m", "2km", "19km", "111km" };
+            a = lput(0, amb_menu[am % 5u]);
+#else
+            if (!am) a = lput(0, L_EXACT); else { a = lnum(0, am, 1); L[a++] = ' '; a = lput(a, L_DIGITS); }
+#endif
+            L[a] = 0; if (am) col = C_ORNG; }
     } else {
         lclr(); col = C_TEXT;
         switch (i) {
         case MI_PNAME: a = lput(0, P.name); break;
         case MI_CALL: a = lput(0, S.call); col = ub_call_valid(S.call) ? C_GREEN : C_ORNG; break;
-        case MI_COMM: a = lput(0, P.comment); if (a > 11u) a = 11u; col = C_DIM; break;   /* v0.43: preview keeps "Comment" complete */
-        case MI_CFREQ: a = lnum(0, S.custom_f / 100u, 1); break;
+        case MI_COMM: a = lput(0, P.comment); if (a > L_TEXT(11u,9u)) a = L_TEXT(11u,9u); col = C_DIM; break;   /* v0.43: preview keeps "Comment" complete */
         case MI_Z3N: case MI_Z4N: a = lput(0, ub_zone_name(&S, zone_of(i))); if (a > 7u) a = 7u; col = C_YEL; break;   /* v0.43: preview, full name in the editor */
-        case MI_Z1GPS: case MI_Z2GPS: case MI_Z3GPS: case MI_Z4GPS: a = lput(0, ub_zone(&S, zone_of(i))->set ? "set" : "--"); col = ub_zone(&S, zone_of(i))->set ? C_GREEN : C_DIM; break;
+        case MI_Z1GPS: case MI_Z2GPS: case MI_Z3GPS: case MI_Z4GPS: a = lput(0, ub_zone(&S, zone_of(i))->set ? L_TEXT("set", "ja") : "--"); col = ub_zone(&S, zone_of(i))->set ? C_GREEN : C_DIM; break;
         case MI_Z1GRID: case MI_Z2GRID: case MI_Z3GRID: case MI_Z4GRID: { char g[11]; Zone *z = ub_zone(&S, zone_of(i)); if (z->set) { ub_to_grid10(z->lat, z->lon, g); a = lput(0, g); } else a = lput(0, "-"); } break;
-        case MI_Z1LL: case MI_Z2LL: case MI_Z3LL: case MI_Z4LL: a = lput(0, ub_zone(&S, zone_of(i))->set ? "edit" : "-"); break;
+        case MI_Z1LL: case MI_Z2LL: case MI_Z3LL: case MI_Z4LL: a = lput(0, ub_zone(&S, zone_of(i))->set ? L_TEXT("edit", "\200ndern") : "-"); break;
         case MI_TGT: a = lput(0, E.tgt_set ? E.tgt : "-"); col = E.tgt_set ? C_YEL : C_DIM; break;
+        case MI_STATXT: a = lput(0, S.status_txt); if (a > L_TEXT(10u,8u)) a = L_TEXT(10u,8u); col = C_DIM; break;
+        case MI_OBJNM: a = lput(0, S.obj_name); col = C_YEL; break;
+        case MI_ROT1: a = lput(0, S.rot_c[0][0] ? S.rot_c[0] : "-"); if (a > L_TEXT(10u,7u)) a = L_TEXT(10u,7u); col = C_DIM; break;
+        case MI_ROT2: a = lput(0, S.rot_c[1][0] ? S.rot_c[1] : "-"); if (a > L_TEXT(10u,7u)) a = L_TEXT(10u,7u); col = C_DIM; break;
+        case MI_QSYFRQ: a = lnum(0, S.qsy_freq / 100u, 1); col = C_CYAN; break;
         default: a = lput(0, ">"); col = C_ACCENT; break;
         }
         L[a] = 0;
@@ -807,21 +1401,22 @@ static uint32_t mi_val(uint32_t i, char *o)                 /* value text of a m
 #define MROW_H 26
 #define MCOLS 19u
 #define MROW_Y(r) (34 + (int32_t)(r) * MROW_H)
-#include "ub_help.h"
-static void hz_put(uint32_t k)                    /* packed text k into L (see tools/mkhelp.py) */
+static uint32_t hz_into(uint32_t k,uint32_t at) /* packed text k into L at the supplied position */
 {
-    const uint8_t *p = hz_dat; uint8_t st[16]; uint32_t sp = 0, at = 0;
+    const uint8_t *p = hz_dat; uint8_t st[16]; uint32_t sp = 0;
     while (k--) while (*p++) { }
     for (;;) {
         uint32_t c;
         if (sp) c = st[--sp]; else { c = *p++; if (!c) break; }
-        if (c >= 128u) { if (sp < 15u) { st[sp++] = hz_r[c - 128u][1]; st[sp++] = hz_r[c - 128u][0]; } } else if (at < 30u) L[at++] = (char)c;
+        if (c >= HZ_BASE || c < 32u || c == 127u) { uint32_t r = c >= HZ_BASE ? c - HZ_BASE : c == 127u ? 152u : 120u + c; if (sp < 15u) { st[sp++] = hz_r[r][1]; st[sp++] = hz_r[r][0]; } } else if (at < 30u) L[at++] = (char)c;
     }
-    L[at] = 0;
+    L[at] = 0; return at;
 }
+static void hz_put(uint32_t k) { (void)hz_into(k,0u); }
 static void hz_help(uint32_t k)
 {
     rect(SX, 248, SW, 1, C_SEG);
+    rect(SX, 249, SW, 43, C_BG);
     hz_put(k); row(&F_SML, 253, C_TEXT);
     hz_put(k + 1u); row(&F_SML, 272, C_TEXT);
 }
@@ -829,8 +1424,9 @@ static void help_box(uint32_t i)                            /* two-line help + k
 {
     if (i != MI_ALT) { hz_help(HZ_MI + i * 2u); return; }
     rect(SX, 248, SW, 1, C_SEG);
-    lclr(); lput(0, ub_alt_help((int)S.imperial, 0)); row(&F_SML, 253, C_TEXT);
-    lclr(); lput(0, ub_alt_help((int)S.imperial, 1)); row(&F_SML, 272, C_TEXT);
+    rect(SX, 249, SW, 43, C_BG);
+    lclr(); lput(0, L_TEXT(ub_alt_help((int)S.imperial, 0), "GPS-H\201he in jeder Bake")); row(&F_SML, 253, C_TEXT);
+    lclr(); lput(0, L_TEXT(ub_alt_help((int)S.imperial, 1), S.imperial ? "Anzeige: ft, APRS: Fu\206" : "Anzeige: m, APRS: Fu\206")); row(&F_SML, 272, C_TEXT);
 }
 /* v0.43: values shown up to 12 chars (was 8). The label is cut so that one gap column stays before the value. */
 static void list_row(uint32_t r, const char *lab, const char *val, uint32_t vcol, uint32_t sel)
@@ -847,6 +1443,7 @@ static void list_row(uint32_t r, const char *lab, const char *val, uint32_t vcol
 /* settings: level 0 = the 6 categories only, level 1 = the items of one category */
 static uint32_t mlev, mcat;
 #ifdef UB_HOST
+#ifndef UB_LANG_DE
 static const char *const cat_help[6][2] = {
     { "Callsign, SSID, symbol,", "profiles and comment." },
     { "Auto beacon, frequency,", "power, path, Smart Beacon." },
@@ -855,6 +1452,16 @@ static const char *const cat_help[6][2] = {
     { "Low battery, Eco GPS and", "the GPX track log." },
     { "Stats, trips, GPX cable,", "BLE, factory reset, About." },
 };
+#else
+static const char *const cat_help[6][2] = {
+    { "Rufzeichen, SSID, Symbol,", "Profile und Kommentar." },
+    { "Auto-Bake, Frequenz,", "Leistung, Pfad, SmartBeacon" },
+    { "4 Ruhezonen: Home, Work,", "Zone 3, Zone 4 (ohne Bake)." },
+    { "Design, Kompass, Licht,", "Uhr und Einheiten." },
+    { "Akku-Grenze, Eco-GPS und", "GPX-Track-Log." },
+    { "Statistik, Trips, GPX,", "Bluetooth, Reset, Info." },
+};
+#endif
 #endif
 static void cat_rng(uint32_t c, uint32_t *st, uint32_t *en)
 {
@@ -869,14 +1476,23 @@ static void draw_menu(int full)
     uint32_t cs, ce;
     if (full) lcd_clear();
     if (!mlev) {
-        top_bar("SETTINGS");
-        for (uint32_t r = 0; r < MROWS; r++) {
-            int32_t y = MROW_Y(r);
-            if (r < 6u) list_row(r, grp_nm[r], ">", C_ACCENT, r == mcat); else rect(SX, y, SW, MROW_H - 1, C_BG);
-            rect(SX, y + MROW_H - 1, SW, 1, C_BG);
+        top_bar(L_MENU);
+        /* 1-click Avionics Quick-Action strip (keys 1, 2, 3) */
+        rect(SX, 34, SW, 22, C_TILE);
+        brackets(SX, 34, SW, 22, 5, C_ACCENT);
+        lclr(); lput(0, L_QA_BAR); rowx(&F_SML, SX + 10, 36, 25, C_ACCENT, C_TILE);
+        for (uint32_t r = 0; r < 6u; r++) {
+            int32_t y = 60 + (int32_t)r * MROW_H;
+            uint32_t sel = r == mcat, bg = sel ? C_SELR : C_BG;
+            rect(SX, y, 4, MROW_H - 1, sel ? C_ACCENT : C_BG);
+            rect(SX + 4, y, 2, MROW_H - 1, bg);
+            lclr(); lput(0, grp_nm[r]); rowx(&F_MED, SX + 6, y + 1, MCOLS - 1u, C_TEXT, bg);
+            stxt(&F_MED, SX + 6 + (int32_t)(MCOLS - 1u) * 11, y + 1, ">", C_ACCENT, bg);
+            rect(SX, y + MROW_H - 1, SW, 1, C_SEG);
         }
+        rect(SX, 60 + 6 * MROW_H, SW, 248 - (60 + 6 * MROW_H), C_BG);
         hz_help(HZ_CAT + mcat * 2u);
-        lclr(); lput(0, "OK:open  BACK:home"); row(&F_SML, 293, C_DIM);
+        lclr(); lput(0, L_TEXT("1-3:quick  OK:open  BACK", "1-3:Schnell OK:\201ffnen BACK")); row(&F_SML, 293, C_DIM);
         return;
     }
     cat_rng(mcat, &cs, &ce);
@@ -889,12 +1505,14 @@ static void draw_menu(int full)
         if (j >= ce) { rect(SX, y, SW, MROW_H, C_BG); continue; }
         { char lab[32], v[32]; uint32_t col;
           mi_label(mnav[j], lab); col = mi_val(mnav[j], v);
+          if (mnav[j] == MI_FIXEDIV && slen(lab) + slen(v) + 1u > MCOLS)
+              memcpy(lab, L_TEXT("Interval", "Festinterv."), slen(L_TEXT("Interval", "Festinterv.")) + 1u);
           list_row(r, lab, v, col, j == mi);
           if (mnav[j] == MI_SYM) draw_sym(SX + 172, y + 5, sym_index(P.st, P.sc), 1, 0);   /* official pictogram, left of the code */
-          rect(SX, y + MROW_H - 1, SW, 1, C_BG); }
+          rect(SX, y + MROW_H - 1, SW, 1, C_SEG); }
     }
     help_box(mnav[mi]);
-    lclr(); lput(0, "OK:open P1/P2:change BACK"); row(&F_SML, 293, C_DIM);
+    lclr(); lput(0, L_TEXT("OK:open P1/P2:change BACK", "OK:\201ffnen P1/P2:\200ndern BACK")); row(&F_SML, 293, C_DIM);
 }
 static void mnav_step(int d)
 {
@@ -912,93 +1530,135 @@ static void mi_change(uint32_t i, int d)
 /* value subpage: the list of choices, current one marked, OK selects, BACK cancels */
 static void draw_sub(int full)
 {
-    char lab[32]; uint32_t n = opt_count(sub_item), cur = opt_get(sub_item);
+    char lab[32];
+    uint32_t is_fq = sub_item == MI_FREQ;
+    uint32_t n = is_fq ? (freq_st ? ub_reg_nfreq(freq_pick_r) : UB_NREG) : opt_count(sub_item);
+    uint32_t cur = is_fq ? (freq_st ? (freq_pick_r == S.region ? S.freq_r : 0xFFu) : S.region) : opt_get(sub_item);
     if (full) lcd_clear();
-    mi_label(sub_item, lab); top_bar(lab);
+    if (is_fq) top_bar(freq_st ? reg_nm[freq_pick_r % 3u] : "IARU-REGION");
+    else { mi_label(sub_item, lab); top_bar(sub_item == MI_MINIV ? L_TEXT(lab, "Mindestintervall") : sub_item == MI_FIXEDIV ? L_TEXT(lab, "Festes Intervall") : lab); }
     if (sub_i < sub_top) sub_top = sub_i;
     if (sub_i >= sub_top + MROWS) sub_top = sub_i - MROWS + 1u;
     for (uint32_t r = 0; r < MROWS; r++) {
         uint32_t k = sub_top + r; int32_t y = MROW_Y(r);
         if (k >= n) { rect(SX, y, SW, MROW_H, C_BG); continue; }
         char t[32]; uint32_t m = 0;
-        opt_label(sub_item, k); t[m++] = k == cur ? '*' : ' '; t[m++] = ' ';
+        if (is_fq) {
+            lclr();
+            if (!freq_st) lput(0, reg_nm[k % 3u]);
+            else if (ub_reg_is_custom(freq_pick_r, k)) {
+                uint32_t a = lput(0, "Custom "); a = lnum(a, S.custom_f / 100000u, 3); L[a++] = '.'; lnum(a, (S.custom_f % 100000u) / 100u, 3);
+            } else lput(0, rf_nm[freq_pick_r % 3u][k]);
+        } else opt_label(sub_item, k);
+        t[m++] = k == cur ? '*' : ' '; t[m++] = ' ';
         for (uint32_t q = 0; L[q] && m < (sub_item == MI_SYM ? 16u : MCOLS); q++) t[m++] = L[q];
         t[m] = 0;
         list_row(r, t, "", C_GREEN, k == sub_i);           /* "* " marks the current choice */
         if (sub_item == MI_SYM) draw_sym(SX + 196, y + 5, k, 1, 0);   /* official pictogram next to each choice */
         rect(SX, y + MROW_H - 1, SW, 1, C_BG);
     }
-    help_box(sub_item);
-    lclr(); lput(0, "OK:select  BACK:cancel"); row(&F_SML, 293, C_DIM);
+    if (is_fq) {
+        uint32_t desc=freq_desc_idx(freq_st,freq_pick_r,sub_i);
+        rect(SX, 248, SW, 1, C_SEG); rect(SX, 249, SW, 43, C_BG);
+        hz_put(desc); row(&F_SML, 253, C_TEXT);
+        hz_put(desc+1u); row(&F_SML, 272, C_TEXT);
+    } else if (sub_item == MI_AMBIG) {
+        int32_t pla, plo; char pv[20];
+        if (!cur_pos(&pla, &plo)) { pla = 48 * 600000 + 222300; plo = 10 * 600000 + 538700; }
+        ub_ambig_fmt(pla, plo, (uint8_t)sub_i, pv);
+        rect(SX, 248, SW, 1, C_SEG); rect(SX, 249, SW, 43, C_BG);
+        lclr(); lput(0, pv); row(&F_SML, 253, C_CYAN);
+        lclr();
+#ifdef UB_LANG_DE
+        lput(0, sub_i == 0u ? "Volle Genauigkeit (+H\x81he)" : sub_i == 1u ? "ca. 200 m (+H\x81he)" : sub_i == 2u ? "ca. 2 km (ohne H\x81he)" : sub_i == 3u ? "ca. 19 km (ohne H\x81he)" : "ca. 111 km (ohne H\x81he)");
+#else
+        lput(0, sub_i == 0u ? "Full accuracy (with alt)" : sub_i == 1u ? "ca. 200 m (with altitude)" : sub_i == 2u ? "ca. 2 km (no altitude)" : sub_i == 3u ? "ca. 19 km (no altitude)" : "ca. 111 km (no altitude)");
+#endif
+        row(&F_SML, 272, C_TEXT);
+    } else help_box(sub_item);
+    lclr(); lput(0, is_fq && freq_st ? L_TEXT("OK:select  BACK:region", "OK:w\200hlen  BACK:Region") : L_TEXT("OK:select  BACK:cancel", "OK:w\200hlen  BACK:abbrechen")); row(&F_SML, 293, C_DIM);
 }
-static void sub_open(uint32_t i) { sub_item = i; sub_i = opt_get(i); sub_top = sub_i > 4u ? sub_i - 4u : 0u; scr = SC_SUB; draw_sub(1); }
+static void sub_open(uint32_t i)
+{
+    sub_item = i;
+    if (i == MI_FREQ) { freq_st = 0; freq_pick_r = S.region; sub_i = S.region; sub_top = 0; }
+    else { sub_i = opt_get(i); sub_top = sub_i > 4u ? sub_i - 4u : 0u; }
+    scr = SC_SUB; draw_sub(1);
+}
 static void draw_confirm(void)
 {
     char lab[32];
-    lcd_clear(); top_bar("CONFIRM");
-    mi_label(confirm_item, lab); lclr(); { uint32_t a = lput(0, lab); lput(a, "?"); } row(&F_MED, 80, C_ORNG);
-    lclr(); lput(0, "OK: yes      BACK: no"); row(&F_SML, 130, C_TEXT);
+    lcd_clear(); top_bar(L_TEXT("CONFIRM", "BEST\203TIGEN"));
+    if (confirm_item == MI_SOS_CONF) { lclr(); lput(0, L_TEXT("EMERGENCY SOS?", "NOTRUF SOS?")); row(&F_MED, 80, C_RED); }
+    else { mi_label(confirm_item, lab); lclr(); { uint32_t a = lput(0, lab); lput(a, "?"); } row(&F_MED, 80, C_ORNG); }
+    lclr(); lput(0, L_TEXT("OK: yes      BACK: no", "OK: Ja       BACK: Nein")); row(&F_SML, 130, C_TEXT);
 }
 static void draw_about(void)
 {
-    lcd_clear(); top_bar("ABOUT");
+    lcd_clear(); top_bar(L_TEXT("ABOUT", "INFO"));
     lclr(); lput(0, "UV-Beacon32 v" UB_VER); row(&F_MED, 38, C_ACCENT);
-    lclr(); lput(0, "APRS-only tracker firmware"); row(&F_SML, 64, C_TEXT);
-    lclr(); lput(0, "for the Baofeng UV-32."); row(&F_SML, 81, C_TEXT);
+    lclr(); lput(0, L_TEXT("APRS-only tracker firmware", "APRS-Tracker-Firmware")); row(&F_SML, 64, C_TEXT);
+    lclr(); lput(0, L_TEXT("for the Baofeng UV-32.", "f\202r das Baofeng UV-32.")); row(&F_SML, 81, C_TEXT);
     rect(SX, 101, SW, 1, C_SEG);
-    lclr(); lput(0, "HW drivers: WaveX 9.0"); row(&F_SML, 105, C_CYAN);
-    lclr(); lput(0, "(GPL-3.0) - thank you!"); row(&F_SML, 122, C_CYAN);
-    lclr(); lput(0, "Licence: GPL-3.0-or-later"); row(&F_SML, 139, C_TEXT);
+    lclr(); lput(0, L_TEXT("HW drivers: WaveX 9.0", "HW-Treiber: WaveX 9.0")); row(&F_SML, 105, C_CYAN);
+    lclr(); lput(0, L_TEXT("(GPL-3.0) - thank you!", "(GPL-3.0) - vielen Dank!")); row(&F_SML, 122, C_CYAN);
+    lclr(); lput(0, L_TEXT("Licence: GPL-3.0-or-later", "Lizenz: GPL-3.0-or-later")); row(&F_SML, 139, C_TEXT);
     lclr(); lput(0, "(c) 2026 DC7LR"); row(&F_SML, 156, C_DIM);
     rect(SX, 176, SW, 1, C_SEG);
     lclr(); lput(0, "Map: (c) GeoBasis-DE / BKG"); row(&F_SML, 180, C_GREEN);
     lclr(); lput(0, "(2026) dl-de/by-2-0"); row(&F_SML, 197, C_GREEN);
     rect(SX, 217, SW, 1, C_SEG);
-    lclr(); lput(0, "FLASH SAFETY"); row(&F_SML, 221, C_ORNG);
-    lclr(); lput(0, "Never writes below 0x170000"); row(&F_SML, 238, C_TEXT);
-    lclr(); lput(0, "Factory cal is read-only."); row(&F_SML, 255, C_TEXT);
-    lclr(); lput(0, "Config v3 (v1/v2 migrated)."); row(&F_SML, 272, C_DIM);
-    lclr(); lput(0, "OK/BACK: return"); row(&F_SML, 293, C_DIM);
+    lclr(); lput(0, L_TEXT("FLASH SAFETY", "FLASH-SICHERHEIT")); row(&F_SML, 221, C_ORNG);
+    lclr(); lput(0, L_TEXT("Never writes below 0x170000", "Schreibt nie unter 0x170000")); row(&F_SML, 238, C_TEXT);
+    lclr(); lput(0, L_TEXT("Factory cal is read-only.", "Werksabgleich: nur lesen.")); row(&F_SML, 255, C_TEXT);
+    lclr(); lput(0, "Config v5 (v1-v4 migrated)."); row(&F_SML, 272, C_DIM);
+    lclr(); lput(0, L_TEXT("OK/BACK: return", "OK/BACK: zur\202ck")); row(&F_SML, 293, C_DIM);
 }
 static uint32_t stats_arm, stats_back;
 static void draw_stats(void)
 {
     UbTrip *t = &ST.T.trip; uint32_t a;
-    lcd_clear(); top_bar("TRIP STATISTICS");
-    rect(SX, 36, SW, 18, C_GROUP); lclr(); lput(0, "TOTAL (ODOMETER)"); rowx(&F_SML, SX + 6, 37, 26, C_ACCENT, C_GROUP);
-    lclr(); a = lput(0, "Odometer  "); dist_disp(a, ST.T.odo_m); row(&F_SML, 58, C_TEXT);
-    lclr(); a = lput(0, "Beacons   "); lnum(a, ST.T.beacons, 1); row(&F_SML, 76, C_TEXT);
-    rect(SX, 98, SW, 18, C_GROUP); lclr(); lput(0, "CURRENT TRIP (DAY COUNTER)"); rowx(&F_SML, SX + 6, 99, 26, C_ACCENT, C_GROUP);
-    lclr(); a = lput(0, "Distance "); dist_disp(a, t->dist_m); row(&F_SML, 120, C_TEXT);
-    lclr(); a = lput(0, "Max "); a = lnum(a, spd_disp(t->max_kmh10) / 10u, 1); a = lput(a, " Avg "); a = lnum(a, spd_disp(ub_trip_avg_kmh10(t)) / 10u, 1); lput(a, S.imperial ? " mph" : " km/h"); row(&F_SML, 138, C_TEXT);
-    lclr(); a = lput(0, "Alt "); a = alt_num(a, t->alt_min); a = lput(a, ".."); a = alt_num(a, t->alt_max); a = lput(a, " "); lput(a, ub_alt_unit((int)S.imperial)); row(&F_SML, 156, C_TEXT);
-    lclr(); a = lput(0, "Up "); a = alt_disp(a, (int32_t)t->gain_m); a = lput(a, "  Down "); alt_disp(a, (int32_t)t->loss_m); row(&F_SML, 174, C_TEXT);
-    lclr(); a = lput(0, "Beacons "); lnum(a, t->beacons, 1); row(&F_SML, 192, C_TEXT);
-    lclr(); a = lput(0, "Moving "); a = lnum(a, t->moving_s / 3600u, 1); L[a++] = ':'; a = lnum(a, (t->moving_s / 60u) % 60u, 2);
-    a = lput(a, " Active "); a = lnum(a, t->active_s / 3600u, 1); L[a++] = ':'; lnum(a, (t->active_s / 60u) % 60u, 2); row(&F_SML, 210, C_TEXT);
-    lclr(); { char g[7]; a = lput(0, "Grid "); if (g_fix) { ub_to_grid(g_lati, g_loni, g); lput(a, g); } else lput(a, "------"); } row(&F_SML, 228, C_TEXT);
-    lclr(); a = lput(0, "Track points "); lnum(a, ub_gpx_count(&FL, &GX), 1); row(&F_SML, 246, C_TEXT);
-    lclr(); if (stats_arm) lput(0, "Reset trip? OK/0=yes BACK"); row(&F_SML, 270, C_ORNG);
-    lclr(); lput(0, stats_arm ? "ODO + totals stay" : "0/OK:reset trip  BACK"); row(&F_SML, 293, stats_arm ? C_GREEN : C_DIM);
+    lcd_clear(); top_bar(L_TEXT("TRIP STATISTICS", "STATISTIK"));
+    rect(SX, 36, SW, 18, C_GROUP); lclr(); lput(0, L_TEXT("TOTAL (ODOMETER)", "GESAMT")); rowx(&F_SML, SX + 6, 37, 26, C_ACCENT, C_GROUP);
+    lclr(); a = lput(0, L_TEXT("Odometer  ", "Strecke   ")); dist_disp(a, ST.T.odo_m); row(&F_SML, 58, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Beacons   ", "Baken     ")); lnum(a, ST.T.beacons, 1); row(&F_SML, 76, C_TEXT);
+    rect(SX, 98, SW, 18, C_GROUP); lclr(); lput(0, L_TEXT("CURRENT TRIP (DAY COUNTER)", "AKTUELLER TRIP")); rowx(&F_SML, SX + 6, 99, 26, C_ACCENT, C_GROUP);
+    lclr(); a = lput(0, L_TEXT("Distance ", "Strecke ")); dist_disp(a, t->dist_m); row(&F_SML, 120, C_TEXT);
+    lclr(); a = lput(0, "Max "); a = lnum(a, spd_disp(t->max_kmh10) / 10u, 1); a = lput(a, L_TEXT(" Avg ", " Mittel ")); a = lnum(a, spd_disp(ub_trip_avg_kmh10(t)) / 10u, 1); lput(a, S.imperial ? " mph" : " km/h"); row(&F_SML, 138, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Alt ", "H\201he ")); a = alt_num(a, t->alt_min); a = lput(a, ".."); a = alt_num(a, t->alt_max); a = lput(a, " "); lput(a, ub_alt_unit((int)S.imperial)); row(&F_SML, 156, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Up ", "Auf ")); a = alt_disp(a, (int32_t)t->gain_m); a = lput(a, L_TEXT("  Down ", "  Ab ")); alt_disp(a, (int32_t)t->loss_m); row(&F_SML, 174, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Beacons ", "Baken ")); lnum(a, t->beacons, 1); row(&F_SML, 192, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Moving ", "Fahrt ")); a = lnum(a, t->moving_s / 3600u, 1); L[a++] = ':'; a = lnum(a, (t->moving_s / 60u) % 60u, 2);
+    a = lput(a, L_TEXT(" Active ", " Aktiv ")); a = lnum(a, t->active_s / 3600u, 1); L[a++] = ':'; lnum(a, (t->active_s / 60u) % 60u, 2); row(&F_SML, 210, C_TEXT);
+    lclr(); { char g[7]; a = lput(0, L_TEXT("Grid ", "Locator ")); if (g_fix) { ub_to_grid(g_lati, g_loni, g); lput(a, g); } else lput(a, "------"); } row(&F_SML, 228, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Track points ", "Trackpunkte ")); lnum(a, ub_gpx_count(&FL, &GX), 1); row(&F_SML, 246, C_TEXT);
+    lclr(); if (stats_arm) lput(0, L_TEXT("Reset trip? OK/0=yes BACK", "Trip l\201schen? OK/0=Ja BACK")); row(&F_SML, 270, C_ORNG);
+    lclr(); lput(0, stats_arm ? L_TEXT("ODO + totals stay", "Gesamtwerte bleiben") : L_TEXT("0/OK:reset trip  BACK", "0/OK:Trip l\201schen  BACK")); row(&F_SML, 293, stats_arm ? C_GREEN : C_DIM);
 }
 static uint32_t hist_i, hist_n;
 static void draw_hist(void)
 {
     Hist h; uint32_t a;
-    lcd_clear(); top_bar("TRIP HISTORY");
-    if (!hist_n || !ub_j_get(&FL, &JH, hist_i, &h, sizeof h)) { lclr(); lput(0, "No saved trips"); row(&F_MED, 60, C_DIM); lclr(); lput(0, "BACK: return"); row(&F_SML, 293, C_DIM); return; }
+    lcd_clear(); top_bar(L_TEXT("TRIP HISTORY", "TRIP-VERLAUF"));
+    if (!hist_n || !ub_j_get(&FL, &JH, hist_i, &h, sizeof h)) { lclr(); lput(0, L_TEXT("No saved trips", "Keine Trips")); row(&F_MED, 60, C_DIM); lclr(); lput(0, L_TEXT("BACK: return", "BACK: zur\202ck")); row(&F_SML, 293, C_DIM); return; }
     lclr(); a = lput(0, "Trip "); a = lnum(a, hist_i + 1u, 1); a = lput(a, " of "); lnum(a, hist_n, 1); row(&F_MED, 38, C_ACCENT);
     { uint32_t y, mo, d, hh, mi2, s, wd; ub_civil(h.start + (uint32_t)((int32_t)S.tz_half * 1800), &y, &mo, &d, &hh, &mi2, &s, &wd);
       lclr(); a = lnum(0, d, 2); L[a++] = '.'; a = lnum(a, mo, 2); L[a++] = '.'; a = lnum(a, y, 4); L[a++] = ' '; a = lnum(a, hh, 2); L[a++] = ':'; lnum(a, mi2, 2); row(&F_SML, 68, C_TEXT); }
-    lclr(); a = lput(0, "Distance "); dist_disp(a, h.dist); row(&F_SML, 90, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Distance ", "Strecke ")); dist_disp(a, h.dist); row(&F_SML, 90, C_TEXT);
     lclr(); a = lput(0, "Avg "); a = lnum(a, spd_disp(h.avgs) / 10u, 1); a = lput(a, " Max "); lnum(a, spd_disp(h.maxs) / 10u, 1); row(&F_SML, 110, C_TEXT);
-    lclr(); a = lput(0, "Alt "); a = alt_num(a, h.amin); a = lput(a, ".."); a = alt_num(a, h.amax); a = lput(a, " "); lput(a, ub_alt_unit((int)S.imperial)); row(&F_SML, 130, C_TEXT);
-    lclr(); a = lput(0, "Up "); a = alt_disp(a, (int32_t)h.gain); a = lput(a, " Down "); alt_disp(a, (int32_t)h.loss); row(&F_SML, 150, C_TEXT);
-    lclr(); a = lput(0, "Beacons "); lnum(a, h.beacons, 1); row(&F_SML, 170, C_TEXT);
-    lclr(); a = lput(0, "Duration "); a = lnum(a, h.active / 3600u, 1); L[a++] = ':'; lnum(a, (h.active / 60u) % 60u, 2); row(&F_SML, 190, C_TEXT);
-    lclr(); lput(0, "UP/DN: browse  BACK"); row(&F_SML, 293, C_DIM);
+    lclr(); a = lput(0, L_TEXT("Alt ", "H\201he ")); a = alt_num(a, h.amin); a = lput(a, ".."); a = alt_num(a, h.amax); a = lput(a, " "); lput(a, ub_alt_unit((int)S.imperial)); row(&F_SML, 130, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Up ", "Auf ")); a = alt_disp(a, (int32_t)h.gain); a = lput(a, L_TEXT(" Down ", " Ab ")); alt_disp(a, (int32_t)h.loss); row(&F_SML, 150, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Beacons ", "Baken ")); lnum(a, h.beacons, 1); row(&F_SML, 170, C_TEXT);
+    lclr(); a = lput(0, L_TEXT("Duration ", "Dauer ")); a = lnum(a, h.active / 3600u, 1); L[a++] = ':'; lnum(a, (h.active / 60u) % 60u, 2); row(&F_SML, 190, C_TEXT);
+    lclr(); lput(0, L_TEXT("UP/DN: browse  BACK", "AUF/AB: bl\200ttern  BACK")); row(&F_SML, 293, C_DIM);
 }
-static void save_settings(void) { ub_j_save(&FL, &JS, &S, sizeof S); settings_dirty = 0; if (ext_dirty) { ub_j_save(&FL, &JE, &E, sizeof E); ext_dirty = 0; } }
+static int save_settings(void)
+{
+    if (!ub_j_save(&FL, &JS, &S, sizeof S)) { settings_dirty = 1; return 0; }
+    settings_dirty = 0;
+    if (ext_dirty) { if (!ub_j_save(&FL, &JE, &E, sizeof E)) return 0; ext_dirty = 0; }
+    return 1;
+}
 static void save_stats(void) { ub_j_save(&FL, &JT, &ST, sizeof ST); st_dirty = 0; st_last_save = up_s; }
 static void save_trip(void)
 {
@@ -1010,16 +1670,22 @@ static void save_trip(void)
     ub_trip_reset(t, utc_now());
     save_stats();
 }
+static void boot_img_clear(void) { for (uint32_t i = 0; i < UB_BOOT_SECT; i++) ub_fl_erase(&FL, UB_BOOT_BASE + i * UB_SECTOR); }
 static void lk_run(void);
 
 /* ---------------- v0.42 key guide: one page per screen, taken from on_key / map_key / edit_key ---------------- */
 #ifdef UB_HOST
 typedef struct { const char *k, *t; } KeyRow;
+#ifndef UB_LANG_DE
 static const char *const keys_title[7] = { "KEYS: GLOBAL", "KEYS: TRACKER", "KEYS: SPEEDO", "KEYS: BACK TO CAR", "KEYS: MAP", "KEYS: FM RADIO", "KEYS: MENU" };
+#else
+static const char *const keys_title[7] = { "TASTEN: ALLGEMEIN", "TASTEN: TRACKER", "TASTEN: TACHO", "TASTEN: PARKPLATZ", "TASTEN: KARTE", "TASTEN: UKW", "TASTEN: MEN\205" };
+#endif
+#ifndef UB_LANG_DE
 static const KeyRow keys_pg[7][13] = {
     { { "#", "next screen" }, { "", "TRK>SPD>PARK>MAP>FM" }, { "*", "theme" }, { "hold *", "key lock on/off" },
       { "OK", "open the menu" }, { "P1", "next profile" }, { "P2", "statistics" }, { "BACK", "screen off" },
-      { "any key", "wakes screen first" }, { "PTT", "beacon now" }, { "knob", "screens, list UP/DN" }, { 0, 0 } },
+      { "any key", "wakes screen first" }, { "PTT", "beacon now" }, { "S2 (3s)", "Emergency SOS" }, { "knob", "screens, list UP/DN" }, { 0, 0 } },
     { { "#", "to Speedo" }, { "OK", "menu" }, { "P1", "next profile" }, { "P2", "statistics" }, { "*", "theme" },
       { "BACK", "screen off" }, { "", "Status, clock, date" }, { "", "compass, locator," }, { "", "speed, position," }, { "", "beacons, trip." }, { 0, 0 } },
     { { "#", "to Back to Car" }, { "OK", "menu" }, { "P1", "next profile" }, { "P2", "statistics" }, { "*", "theme" },
@@ -1035,6 +1701,27 @@ static const KeyRow keys_pg[7][13] = {
     { { "UP/DOWN", "group/item (hold)" }, { "OK", "open / run" }, { "P1/P2", "change value" }, { "BACK", "up, saves on exit" },
       { "Subpage", "OK set, BACK undo" }, { "Edit", "multi-tap 2-9" }, { "", "UP/DN delete" }, { "", "OK save BACK undo" }, { "", "*=.  P1=-  P2=," },
       { "Stats", "0/OK x2: reset" }, { "History", "UP/DN older/newer" }, { 0, 0 } } };
+#else
+static const KeyRow keys_pg[7][13] = {
+    { { "#", "n\200chster Schirm" }, { "", "TRK>SPD>PARK>MAP>FM" }, { "*", "Design" }, { "* lang", "Tastensperre" },
+      { "OK", "Men\202" }, { "P1", "n\200chstes Profil" }, { "P2", "Statistik" }, { "BACK", "Display aus" },
+      { "jede T.", "weckt das Display" }, { "PTT", "Bake senden" }, { "S2 (3s)", "Notruf SOS" }, { "Knopf", "Schirme, Listen" }, { 0, 0 } },
+    { { "#", "zum Tacho" }, { "OK", "Men\202" }, { "P1", "n\200chstes Profil" }, { "P2", "Statistik" }, { "*", "Design" },
+      { "BACK", "Display aus" }, { "", "Status, Uhr, Datum," }, { "", "Kompass, Locator," }, { "", "Tempo, Position," }, { "", "Baken, Trip." }, { 0, 0 } },
+    { { "#", "zum Parkplatz" }, { "OK", "Men\202" }, { "P1", "n\200chstes Profil" }, { "P2", "Statistik" }, { "*", "Design" },
+      { "BACK", "Display aus" }, { "", "Tempo, Trip, H\201he," }, { "", "Profil, Uhrzeit," }, { "", "Sonnenauf/-unterg." }, { 0, 0 } },
+    { { "0", "Auto>Zone 1>Ziel" }, { "P2", "hier parken (Fix)" }, { "AB 2x", "Parkplatz l\201schen" }, { "#", "zur Karte" }, { "OK", "Men\202" }, { "P1", "n\200chstes Profil" },
+      { "*", "Design" }, { "BACK", "Display aus" }, { "", "Pfeil + Entfernung" }, { "", "zum Ziel." }, { 0, 0 } },
+    { { "AUF/AB", "Zoom" }, { "P1/P2", "Karte wechseln" }, { "2/8", "Nord/S\202d" }, { "4/6", "West/Ost" },
+      { "0", "zur\202ck zum GPS" }, { "5", "Ortsnamen an/aus" }, { "#", "zum UKW-Radio" }, { "OK", "Men\202" }, { "*", "Design" },
+      { "BACK", "Display aus" }, { "", "Ohne Karte: P1/P2" }, { "", "wie beim Tracker" }, { 0, 0 } },
+    { { "0", "UKW ein/aus" }, { "AUF/AB", "0.1 MHz (halten)" }, { "P1/P2", "Suchlauf ab/auf" }, { "8, 9, 1", "MHz: 945 = 94.5" },
+      { "", "1035 = 103.5" }, { "* 1-4", "Sender abrufen" }, { "* * 1-4", "Sender speichern" }, { "BACK", "Abbruch/Display aus" },
+      { "jede T.", "stoppt Suchlauf" }, { "#", "zum Tracker" }, { "OK", "Men\202" }, { "", "l\200uft bis 0 = aus" }, { 0, 0 } },
+    { { "AUF/AB", "w\200hlen (halten)" }, { "OK", "\201ffnen/ausf\202hren" }, { "P1/P2", "Wert \200ndern" }, { "BACK", "zur\202ck, speichert" },
+      { "Auswahl", "OK setzt, BACK Ende" }, { "Eingabe", "mehrfach tippen 2-9" }, { "", "AUF/AB l\201scht" }, { "", "OK sichert" }, { "", "*=.  P1=-  P2=," },
+      { "Stat.", "0/OK 2x: l\201schen" }, { "Verlauf", "AUF/AB \200lter/neuer" }, { 0, 0 } } };
+#endif
 #endif
 static uint32_t keys_pg_i;
 static void draw_keys(void)
@@ -1047,12 +1734,12 @@ static void draw_keys(void)
         hz_put(b + 2u * i); if (L[0]) stxt(&F_S8, SX, (int32_t)y, L, C_ACCENT, C_BG);
         hz_put(b + 2u * i + 1u); stxt(&F_S8, SX + 64, (int32_t)y, L, C_TEXT, C_BG);
     }
-    lclr(); { uint32_t a = lnum(0, keys_pg_i % 7u + 1u, 1); a = lput(a, "/7 UP/DN:page BACK:exit"); (void)a; } rowx(&F_S8, SX, 293, 27, C_DIM, C_BG);
+    lclr(); { uint32_t a = lnum(0, keys_pg_i % 7u + 1u, 1); a = lput(a, L_TEXT("/7 UP/DN:page BACK:exit", "/7 AUF/AB:Seite BACK:Ende")); (void)a; } rowx(&F_S8, SX, 293, 27, C_DIM, C_BG);
 }
 
 /* ---------------- v0.44 FM broadcast radio: chip, two-wire bus and audio switch as WaveX 9.0
    (RDA5807-type chip on PF4 data / PF5 clock, address 0x60 or 0x22; PA13 low = speaker from the FM chip) ---------------- */
-static uint8_t fm_dev, fm_nak, fm_pm, fm_en, fm_seek_d, fm_seek_n, fm_ed[4];
+static uint8_t fm_dev, fm_nak, fm_pm, fm_en, fm_seek_d, fm_seek_n, fm_ed[4], fm_seek_k;   /* v0.50.2: key that started the seek, K_NONE = released (0 = not yet, = K_NONE) */
 #ifdef UB_HOST
 static uint8_t fm_log[16], fm_log_n; static uint32_t fm_inits;            /* host tests: every switch of the audio path */
 #endif
@@ -1105,7 +1792,9 @@ static void fm_set(uint32_t quiet)               /* WaveX fm_set: 50 kHz channel
     if (idx >= 110u) fm_write(0x03, ((idx - 110u) << 6) | 0x18u);
     else { fm_write(0x07, 0x0202); fm_write(0x03, (idx << 6) | 0x1Cu); }
     fm_write(0x05, 0x00EF);
-    delay_ms(60);
+    if (quiet && fm_seek_d) {
+        for (uint32_t i = 0; i < 9u; i++) { delay_ms(10); if (fm_seek_key(scan())) return; }   /* v0.50.2: 90 ms settle; the held start key does not cut it short */
+    } else delay_ms(60);
     if (!quiet) R32(GPIOC + BSRR) = SPK;
 }
 static void fm_on(void)
@@ -1131,12 +1820,26 @@ static void fm_resume(void) { delay_ms(30); fm_on(); }   /* v0.45: after TX a pl
 static void fm_tune(uint32_t f) { E.fm_f = (uint16_t)f; ext_dirty = 1; if (fm_run) fm_set(0); }
 static uint32_t fm_next(uint32_t up) { uint32_t f = fm_freq(); return up ? (f >= 1080u ? 875u : f + 1u) : (f <= 875u ? 1080u : f - 1u); }
 static void draw_fm(int full);
-static void fm_seek_poll(void)                   /* one 100 kHz step per main loop pass; a key stops it */
+/* v0.50.2: 1 = this scanned key stops the seek. The key that started it (P1/P2) is ignored while still held;
+   once it is released (or another key / K_MULTI, e.g. S2 together with the start key, shows up) it stops counting as held. */
+static uint32_t fm_seek_key(uint32_t sk)
 {
-    uint32_t r, v;
+    if (fm_seek_k != K_NONE && fm_seek_k != 0u) {
+        if (sk == fm_seek_k) return 0;
+        fm_seek_k = K_NONE;
+    }
+    return sk != K_NONE;
+}
+static void fm_seek_poll(void)                   /* one 100 kHz step per main loop pass; any key stops it immediately */
+{
+    uint32_t r, v, sk = scan();
+    if (fm_seek_key(sk)) { fm_seek_d = 0; fm_set(0); note(L_SEEK_STOP); k_last = sk; k_stable = 2u; k_swallow = 1; if (sk == K_SIDE1) { k_held = 0; k_sos_t0 = ck_t; k_sos_cd = 0; } else k_held = 1; if (scr == SC_FM && !bl_dark) draw_fm(0); return; }
     E.fm_f = (uint16_t)fm_next(fm_seek_d == 1u); ext_dirty = 1;
-    fm_set(1); r = fm_read(0x0B); v = (r >> 9) & 0x7Fu;
-    if (((r & 0x100u) && v >= 20u) || v >= 34u || ++fm_seek_n >= 206u) { fm_seek_d = 0; fm_set(0); }
+    fm_set(1);
+    sk = scan();
+    if (fm_seek_key(sk)) { fm_seek_d = 0; fm_set(0); note(L_SEEK_STOP); k_last = sk; k_stable = 2u; k_swallow = 1; if (sk == K_SIDE1) { k_held = 0; k_sos_t0 = ck_t; k_sos_cd = 0; } else k_held = 1; if (scr == SC_FM && !bl_dark) draw_fm(0); return; }
+    r = fm_read(0x0B); v = (r >> 9) & 0x7Fu;
+    if (((r & 0x100u) && v >= 16u) || ++fm_seek_n >= 206u) { fm_seek_d = 0; fm_set(0); }   /* v0.52.0: require FM_TRUE >= 16 (no noisy pure-RSSI stop) */
     if (scr == SC_FM && !bl_dark) draw_fm(0);
 }
 static uint32_t fm_ftxt(uint32_t a, uint32_t f) { a = lnum(a, f / 10u, 1); L[a++] = '.'; return lnum(a, f % 10u, 1); }
@@ -1144,26 +1847,26 @@ static void draw_fm(int full)
 {
     uint32_t a, f = fm_freq(), v = fm_run ? (fm_read(0x0B) >> 9) & 0x7Fu : 0u, i;
     if (full) lcd_clear();
-    status_bar("FM RADIO");
+    status_bar(L_TEXT("FM RADIO", "UKW-RADIO"));
     lclr(); fm_ftxt(0, f);
     rect(SX, 44, SW, 56, C_BG);
     stxt(&F_BIG, SX + 4, 46, L, fm_run ? C_TEXT : C_DIM, C_BG);
     stxt(&F_MED, SX + 160, 76, "MHz", C_DIM, C_BG);
     rect(SX, 110, SW, 8, C_TILE); rect(SX, 110, (int32_t)(v > 60u ? 60u : v) * SW / 60, 8, C_GREEN);
     lclr();
-    if (fm_en) { a = lput(0, "Type: "); for (i = 0; i < fm_en; i++) L[a++] = (char)('0' + fm_ed[i]); a = lput(a, "_ BACK:cancel"); }
-    else if (fm_pm) lput(0, fm_pm == 1u ? "1-4 recall, *: store" : "Store to preset 1-4");
-    else if (fm_seek_d) lput(0, "Seeking... key: stop");
-    else lput(0, fm_run ? "ON    0: off" : "OFF   0: on");
-    row(&F_MED, 128, fm_en || fm_pm ? C_ORNG : fm_run ? C_GREEN : C_DIM);
+    if (fm_en) { a = lput(0, L_TEXT("Type: ", "Eingabe: ")); for (i = 0; i < fm_en; i++) L[a++] = (char)('0' + fm_ed[i]); a = lput(a, L_TEXT("_ BACK:cancel", "_ BACK:Abbruch")); }
+    else if (fm_pm) lput(0, fm_pm == 1u ? L_TEXT("1-4 recall, *: store", "1-4 abrufen, *: speichern") : L_TEXT("Store to preset 1-4", "Speichern auf 1-4"));
+    else if (fm_seek_d) lput(0, L_TEXT("Seeking... key: stop", "Suche... Taste: Stopp"));
+    else lput(0, fm_run ? L_TEXT("ON    0: off", "EIN   0: aus") : L_TEXT("OFF   0: on", "AUS   0: ein"));
+    row(L_TEXT(&F_MED, &F_SML), 128, fm_en || fm_pm ? C_ORNG : fm_run ? C_GREEN : C_DIM);
     for (i = 0; i < 4u; i++) {
         lclr(); L[0] = (char)('1' + i); L[1] = ' ';
         if (E.fm_pre[i] >= 875u && E.fm_pre[i] <= 1080u) fm_ftxt(2, E.fm_pre[i]); else lput(2, "--.-");
         rowx(&F_SML, SX + (int32_t)(i & 1u) * 112, 164 + (int32_t)(i >> 1) * 22, 13, E.fm_pre[i] == f ? C_ACCENT : C_TEXT, C_BG);
     }
-    lclr(); lput(0, "UP/DN 0.1 MHz  P1/P2 seek"); row(&F_SML, 220, C_DIM);
-    lclr(); lput(0, "8,9,1: type MHz *: presets"); row(&F_SML, 240, C_DIM);
-    lclr(); lput(0, "BACK: screen off, FM plays"); row(&F_SML, 260, C_DIM);
+    lclr(); lput(0, L_TEXT("UP/DN 0.1 MHz  P1/P2 seek", "AUF/AB 0.1 MHz P1/P2 Suche")); row(&F_SML, 220, C_DIM);
+    lclr(); lput(0, L_TEXT("8,9,1: type MHz *: presets", "8,9,1: MHz  *: Speicher")); row(&F_SML, 240, C_DIM);
+    lclr(); lput(0, L_TEXT("BACK: screen off, FM plays", "BACK: Display aus, UKW an")); row(&F_SML, 260, C_DIM);
     footer();
 }
 static uint32_t fm_key(uint32_t k)               /* FM screen keys; 0: not used here (OK, BACK as everywhere) */
@@ -1176,23 +1879,23 @@ static uint32_t fm_key(uint32_t k)               /* FM screen keys; 0: not used 
             if (fm_en == (fm_ed[0] == 1u ? 4u : 3u)) {
                 for (f = 0, i = 0; i < fm_en; i++) f = f * 10u + fm_ed[i];
                 fm_en = 0;
-                if (f >= 875u && f <= 1080u) fm_tune(f); else note("87.5-108.0 MHz only");
+                if (f >= 875u && f <= 1080u) fm_tune(f); else note(L_TEXT("87.5-108.0 MHz only", "Nur 87.5-108.0 MHz"));
             }
         } else fm_en = 0;                        /* BACK or any other key cancels */
     } else if (fm_pm) {
         if (k == K_STAR && fm_pm == 1u) fm_pm = 2;
         else if (d >= 1u && d <= 4u) {
-            if (fm_pm == 2u) { E.fm_pre[d - 1u] = (uint16_t)fm_freq(); ext_dirty = 1; fm_save(); note("Preset stored"); }
+            if (fm_pm == 2u) { E.fm_pre[d - 1u] = (uint16_t)fm_freq(); ext_dirty = 1; fm_save(); note(L_TEXT("Preset stored", "Sender gespeichert")); }
             else if (E.fm_pre[d - 1u] >= 875u && E.fm_pre[d - 1u] <= 1080u) fm_tune(E.fm_pre[d - 1u]);
-            else note("Preset empty");
+            else note(L_TEXT("Preset empty", "Speicher leer"));
             fm_pm = 0;
         } else fm_pm = 0;
     }
     else if (d == 0u) { if (fm_run) fm_off(); else fm_on(); }
     else if (d == 8u || d == 9u || d == 1u) { fm_ed[0] = (uint8_t)d; fm_en = 1; }
-    else if (d < 10u) note("Type 8, 9 or 1 first");
+    else if (d < 10u) note(L_TEXT("Type 8, 9 or 1 first", "Zuerst 8, 9 oder 1"));
     else if (k == K_UP || k == K_DOWN) fm_tune(fm_next(k == K_UP));
-    else if (k == K_P1 || k == K_P2) { if (fm_run) { fm_seek_d = k == K_P2 ? 1u : 2u; fm_seek_n = 0; } else note("FM off: 0 turns it on"); }
+    else if (k == K_P1 || k == K_P2) { if (fm_run) { fm_seek_d = k == K_P2 ? 1u : 2u; fm_seek_n = 0; fm_seek_k = (uint8_t)k; } else note(L_TEXT("FM off: 0 turns it on", "UKW aus: 0 schaltet ein")); }
     else if (k == K_STAR) fm_pm = 1;
     else return 0;
     draw_fm(0);
@@ -1208,7 +1911,12 @@ static void mi_ok(uint32_t i)
     case MI_PNAME: edit_open(i, P.name, 7, 0); break;
     case MI_CALL: edit_open(i, ub_call_valid(S.call) ? S.call : "", 6, 0); break;
     case MI_COMM: edit_open(i, P.comment, 35, 0); break;
-    case MI_CFREQ: ub_utoa(S.custom_f / 100u, b, 1); edit_open(i, b, 6, 1); break;
+    case MI_SBDEF: ub_sb_profile_defaults(&S, S.prof); settings_dirty = 1; note(L_SB_LOADED); draw_menu(0); break;
+    case MI_QSYFRQ: ub_utoa(S.qsy_freq / 100u, b, 1); edit_open(i, b, 6, 1); break;
+    case MI_STATXT: edit_open(i, S.status_txt, 27, 0); break;
+    case MI_OBJNM: edit_open(i, S.obj_name, 9, 0); break;
+    case MI_ROT1: edit_open(i, S.rot_c[0], 27, 0); break;
+    case MI_ROT2: edit_open(i, S.rot_c[1], 27, 0); break;
     case MI_Z3N: case MI_Z4N: edit_open(i, ub_zone_name(&S, zone_of(i)), UB_ZNAME - 1u, 0); break;
     case MI_Z1GRID: case MI_Z2GRID: case MI_Z3GRID: case MI_Z4GRID: { Zone *z = ub_zone(&S, zone_of(i)); b[0] = 0; if (z->set) ub_to_grid10(z->lat, z->lon, b); edit_open(i, b, 10, 0); } break;
     case MI_TGT: edit_open(i, E.tgt_set ? E.tgt : "", 10, 0); break;
@@ -1216,8 +1924,8 @@ static void mi_ok(uint32_t i)
     case MI_KEYS: keys_pg_i = 0; scr = SC_KEYS; draw_keys(); break;
     case MI_Z1LL: case MI_Z2LL: case MI_Z3LL: case MI_Z4LL: edit_open(i, "", 22, 1); break;
     case MI_Z1GPS: case MI_Z2GPS: case MI_Z3GPS: case MI_Z4GPS:
-        if (g_fix) { Zone *z = ub_zone(&S, zone_of(i)); z->lat = g_lati; z->lon = g_loni; z->set = 1; if (!z->radius_i) z->radius_i = 2; settings_dirty = 1; note("Zone set to GPS"); }
-        else note("No GPS fix");
+        if (g_fix) { Zone *z = ub_zone(&S, zone_of(i)); z->lat = g_lati; z->lon = g_loni; z->set = 1; if (!z->radius_i) z->radius_i = 2; settings_dirty = 1; note(L_TEXT("Zone set to GPS", "Zone auf GPS gesetzt")); }
+        else note(L_TEXT("No GPS fix", "Kein GPS-Fix"));
         draw_menu(0); break;
     case MI_STATS: stats_arm = 0; stats_back = SC_MENU; scr = SC_STATS; draw_stats(); break;
     case MI_HIST: hist_i = 0; hist_n = ub_j_count(&FL, &JH, sizeof(Hist)); scr = SC_HIST; draw_hist(); break;
@@ -1243,26 +1951,91 @@ static void edit_done(void)
     uint32_t i = ed_item;
     ed[ed_n] = 0;
     if (i == MI_PNAME && ed_n) { memset(P.name, 0, 8); memcpy(P.name, ed, ed_n); }
-    else if (i == MI_CALL) { if (ub_call_valid(ed)) { memset(S.call, 0, 8); memcpy(S.call, ed, ed_n); note("Callsign set: TX on"); } else note("Not a valid callsign"); }
+    else if (i == MI_CALL) { if (ub_call_valid(ed)) { memset(S.call, 0, 8); memcpy(S.call, ed, ed_n); note(L_TEXT("Callsign set: TX on", "Rufzeichen ok: Senden an")); } else note(L_TEXT("Not a valid callsign", "Rufzeichen ung\202ltig")); }
     else if (i == MI_COMM) { memset(P.comment, 0, sizeof P.comment); memcpy(P.comment, ed, ed_n); }
-    else if (i == MI_CFREQ) { const char *p = ed; int32_t v = 0; while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
-        uint32_t f = (uint32_t)v * 100u; if (tx_band_ok(f)) { S.custom_f = f; S.freq_i = 5; } else note("144-148 / 420-450 only"); }
+    else if (i == MI_CFREQ_ED) { const char *p = ed; int32_t v = 0; while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
+        uint32_t f = (uint32_t)v * 100u;
+        if (ub_tx_band_ok(f, freq_pick_r)) { S.region = freq_pick_r; S.freq_r = (uint8_t)(ub_reg_nfreq(freq_pick_r) - 1u); S.custom_f = f; S.freq_i = 5u; ed_ret_sub = 0; }
+        else { note(L_FREQ_BAD); draw_edit(); return; } }
+    else if (i == MI_QSYFRQ) { const char *p = ed; int32_t v = 0; while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
+        uint32_t f = (uint32_t)v * 100u; if (ub_qsy_band_ok(f)) S.qsy_freq = f; else note("144-148 / 420-450 MHz"); }
+    else if (i == MI_STATXT) { memset(S.status_txt, 0, sizeof S.status_txt); memcpy(S.status_txt, ed, ed_n); }
+    else if (i == MI_OBJNM && ed_n) { memset(S.obj_name, 0, sizeof S.obj_name); memcpy(S.obj_name, ed, ed_n); }
+    else if (i == MI_ROT1) { memset(S.rot_c[0], 0, sizeof S.rot_c[0]); memcpy(S.rot_c[0], ed, ed_n); }
+    else if (i == MI_ROT2) { memset(S.rot_c[1], 0, sizeof S.rot_c[1]); memcpy(S.rot_c[1], ed, ed_n); }
     else if (i == MI_Z3N || i == MI_Z4N) ub_zone_name_set(&S, zone_of(i), ed);
     else if (zk(i) == 3u) { int32_t la, lo; Zone *z = ub_zone(&S, zone_of(i));
-        if (!ed_n) { z->set = 0; z->lat = z->lon = 0; note("Position cleared"); }   /* v0.45: empty + OK clears */
-        else if (ub_from_grid_n(ed, &la, &lo)) { z->lat = la; z->lon = lo; z->set = 1; if (!z->radius_i) z->radius_i = 2; } else note("Grid: 4-10 chars JO21AB12"); }
-    else if (i == MI_TGT) { if (ub_ext_set(&E, UB_BS_TARGET, (const uint8_t *)ed, ed_n)) { ext_dirty = 1; note(ed_n ? "Target set: 0 on Parking" : "Target cleared"); } else note("Grid: 4-10 chars JO21AB12"); }
+        if (!ed_n) { z->set = 0; z->lat = z->lon = 0; note(L_TEXT("Position cleared", "Position gel\201scht")); }   /* v0.45: empty + OK clears */
+        else if (ub_from_grid_n(ed, &la, &lo)) { z->lat = la; z->lon = lo; z->set = 1; if (!z->radius_i) z->radius_i = 2; } else note(L_TEXT("Grid: 4-10 chars JO21AB12", "Locator: 4-10 Zeichen")); }
+    else if (i == MI_TGT) { if (ub_ext_set(&E, UB_BS_TARGET, (const uint8_t *)ed, ed_n)) { ext_dirty = 1; note(ed_n ? L_TEXT("Target set: 0 on Parking", "Ziel gesetzt: Parkplatz, 0") : L_TEXT("Target cleared", "Ziel gel\201scht")); } else note(L_TEXT("Grid: 4-10 chars JO21AB12", "Locator: 4-10 Zeichen")); }
     else if (zk(i) == 4u) { const char *p = ed; int32_t la = parse_dec(&p), lo; Zone *z = ub_zone(&S, zone_of(i));
-        if (!ed_n) { z->set = 0; z->lat = z->lon = 0; note("Position cleared"); }
+        if (!ed_n) { z->set = 0; z->lat = z->lon = 0; note(L_TEXT("Position cleared", "Position gel\201scht")); }
         else if (*p == ',') { p++; lo = parse_dec(&p); if (la > -54000000 && la < 54000000 && lo > -108000000 && lo < 108000000) { z->lat = la; z->lon = lo; z->set = 1; if (!z->radius_i) z->radius_i = 2; } }
         else note("Format: 51.0500,4.0400"); }
     settings_dirty = 1;
     scr = SC_MENU; draw_menu(1);
 }
+static int edit_allow_space(uint32_t i)
+{
+    return i == MI_PNAME || i == MI_COMM || i == MI_ROT1 || i == MI_ROT2 ||
+           i == MI_STATXT || i == MI_OBJNM || i == MI_Z3N || i == MI_Z4N;
+}
+static void edit_info(uint32_t i, const char **ti, const char **l1, const char **l2, const char **ex)
+{
+#ifdef UB_LANG_DE
+    switch (i) {
+    case MI_PNAME:    *ti = "Profilname";       *l1 = "Name des Profils, steht";     *l2 = "auf dem Display.";           *ex = "z. B. Wandern"; break;
+    case MI_CALL:     *ti = "Rufzeichen";       *l1 = "Dein Rufzeichen ohne SSID.";  *l2 = "Ohne g\x82ltiges kein Senden."; *ex = "z. B. DC7LR"; break;
+    case MI_COMM:     *ti = "Kommentar";        *l1 = "Freier Text, geht mit";       *l2 = "jeder Bake mit.";            *ex = "z. B. POTA QRV 145.450"; break;
+    case MI_ROT1:     *ti = "Kommentar 2";      *l1 = "Zweiter Text im Wechsel.";    *l2 = "Nur bei 2 oder 3 Texten.";   *ex = "z. B. 73 de DC7LR"; break;
+    case MI_ROT2:     *ti = "Kommentar 3";      *l1 = "Dritter Text im Wechsel.";    *l2 = "Nur bei 3 Texten.";          *ex = "z. B. DOK T06"; break;
+    case MI_STATXT:   *ti = "Status-Text";      *l1 = "Eigenes Status-Paket,";       *l2 = "ohne Position.";             *ex = "z. B. QRV 145.500"; break;
+    case MI_OBJNM:    *ti = "Objekt-Name";      *l1 = "Name auf der APRS-Karte.";    *l2 = "Rufzeichen geht extra mit."; *ex = "z. B. DE-0006 / DL1ABC-P"; break;
+    case MI_CFREQ_ED: *ti = "Eigene Freq. kHz"; *l1 = "Eigene Sendefrequenz f\x82r"; *l2 = "APRS, in kHz.";              *ex = "z. B. 144800"; break;
+    case MI_QSYFRQ:   *ti = "QSY-Freq. kHz";    *l1 = "Hier bist du in Sprache";     *l2 = "erreichbar.";                *ex = "z. B. 145450"; break;
+    case MI_Z3N:      *ti = "Zone 3 Name";      *l1 = "Name deiner Privatzone,";     *l2 = "wird nicht gesendet.";       *ex = "z. B. Garten"; break;
+    case MI_Z4N:      *ti = "Zone 4 Name";      *l1 = "Name deiner Privatzone,";     *l2 = "wird nicht gesendet.";       *ex = "z. B. Garten"; break;
+    case MI_Z1GRID:   *ti = "Zone 1 Locator";   *l1 = "Mitte der Privatzone.";       *l2 = "Leer + OK l\x81scht sie.";  *ex = "z. B. JO21AB"; break;
+    case MI_Z2GRID:   *ti = "Zone 2 Locator";   *l1 = "Mitte der Privatzone.";       *l2 = "Leer + OK l\x81scht sie.";  *ex = "z. B. JO21AB"; break;
+    case MI_Z3GRID:   *ti = "Zone 3 Locator";   *l1 = "Mitte der Privatzone.";       *l2 = "Leer + OK l\x81scht sie.";  *ex = "z. B. JO21AB"; break;
+    case MI_Z4GRID:   *ti = "Zone 4 Locator";   *l1 = "Mitte der Privatzone.";       *l2 = "Leer + OK l\x81scht sie.";  *ex = "z. B. JO21AB"; break;
+    case MI_Z1LL:     *ti = "Zone 1 Lat,Lon";   *l1 = "Mitte in Grad, mit Komma";    *l2 = "getrennt. Leer+OK: l\x81schen"; *ex = "z. B. 51.0500,4.0400"; break;
+    case MI_Z2LL:     *ti = "Zone 2 Lat,Lon";   *l1 = "Mitte in Grad, mit Komma";    *l2 = "getrennt. Leer+OK: l\x81schen"; *ex = "z. B. 51.0500,4.0400"; break;
+    case MI_Z3LL:     *ti = "Zone 3 Lat,Lon";   *l1 = "Mitte in Grad, mit Komma";    *l2 = "getrennt. Leer+OK: l\x81schen"; *ex = "z. B. 51.0500,4.0400"; break;
+    case MI_Z4LL:     *ti = "Zone 4 Lat,Lon";   *l1 = "Mitte in Grad, mit Komma";    *l2 = "getrennt. Leer+OK: l\x81schen"; *ex = "z. B. 51.0500,4.0400"; break;
+    case MI_TGT:      *ti = "Ziel-Locator";     *l1 = "Ziel f\x82r Richtung und";   *l2 = "Entfernung (Parken).";       *ex = "z. B. JO21AB"; break;
+    default:          *ti = "Eingabe";          *l1 = ""; *l2 = ""; *ex = ""; break;
+    }
+#else
+    switch (i) {
+    case MI_PNAME:    *ti = "Profile name";     *l1 = "Name of this profile,";       *l2 = "shown on screen.";           *ex = "e.g. Hiking"; break;
+    case MI_CALL:     *ti = "Callsign";         *l1 = "Your callsign, no SSID.";     *l2 = "No TX until it is valid.";   *ex = "e.g. DC7LR"; break;
+    case MI_COMM:     *ti = "Comment";          *l1 = "Free text sent with";         *l2 = "every beacon.";              *ex = "e.g. POTA QRV 145.450"; break;
+    case MI_ROT1:     *ti = "Comment 2";        *l1 = "Second rotating text.";       *l2 = "Used with 2 or 3 texts.";    *ex = "e.g. 73 de DC7LR"; break;
+    case MI_ROT2:     *ti = "Comment 3";        *l1 = "Third rotating text.";        *l2 = "Used with 3 texts.";         *ex = "e.g. DOK T06"; break;
+    case MI_STATXT:   *ti = "Status text";      *l1 = "Sent as its own status";      *l2 = "packet, no position.";       *ex = "e.g. QRV 145.500"; break;
+    case MI_OBJNM:    *ti = "Object name";      *l1 = "Name on the APRS map.";       *l2 = "Your call is sent anyway.";  *ex = "e.g. DE-0006 / DL1ABC-P"; break;
+    case MI_CFREQ_ED: *ti = "Custom freq kHz";  *l1 = "Your own APRS transmit";      *l2 = "frequency in kHz.";          *ex = "e.g. 144800"; break;
+    case MI_QSYFRQ:   *ti = "QSY freq kHz";     *l1 = "Where to reach you";          *l2 = "by voice.";                  *ex = "e.g. 145450"; break;
+    case MI_Z3N:      *ti = "Zone 3 name";      *l1 = "Name of this quiet zone,";    *l2 = "never transmitted.";         *ex = "e.g. Garden"; break;
+    case MI_Z4N:      *ti = "Zone 4 name";      *l1 = "Name of this quiet zone,";    *l2 = "never transmitted.";         *ex = "e.g. Garden"; break;
+    case MI_Z1GRID:   *ti = "Zone 1 grid";      *l1 = "Centre of the quiet zone.";   *l2 = "Empty + OK clears it.";      *ex = "e.g. JO21AB"; break;
+    case MI_Z2GRID:   *ti = "Zone 2 grid";      *l1 = "Centre of the quiet zone.";   *l2 = "Empty + OK clears it.";      *ex = "e.g. JO21AB"; break;
+    case MI_Z3GRID:   *ti = "Zone 3 grid";      *l1 = "Centre of the quiet zone.";   *l2 = "Empty + OK clears it.";      *ex = "e.g. JO21AB"; break;
+    case MI_Z4GRID:   *ti = "Zone 4 grid";      *l1 = "Centre of the quiet zone.";   *l2 = "Empty + OK clears it.";      *ex = "e.g. JO21AB"; break;
+    case MI_Z1LL:     *ti = "Zone 1 lat,lon";   *l1 = "Centre in degrees. Comma";    *l2 = "between. Empty+OK: clear.";  *ex = "e.g. 51.0500,4.0400"; break;
+    case MI_Z2LL:     *ti = "Zone 2 lat,lon";   *l1 = "Centre in degrees. Comma";    *l2 = "between. Empty+OK: clear.";  *ex = "e.g. 51.0500,4.0400"; break;
+    case MI_Z3LL:     *ti = "Zone 3 lat,lon";   *l1 = "Centre in degrees. Comma";    *l2 = "between. Empty+OK: clear.";  *ex = "e.g. 51.0500,4.0400"; break;
+    case MI_Z4LL:     *ti = "Zone 4 lat,lon";   *l1 = "Centre in degrees. Comma";    *l2 = "between. Empty+OK: clear.";  *ex = "e.g. 51.0500,4.0400"; break;
+    case MI_TGT:      *ti = "Target grid";      *l1 = "Target for bearing and";      *l2 = "distance (Parking).";        *ex = "e.g. JO21AB"; break;
+    default:          *ti = L_TEXT("EDIT", "EINGABE");             *l1 = ""; *l2 = ""; *ex = ""; break;
+    }
+#endif
+}
 static void edit_key(uint32_t k)
 {
     uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
-    if (k == K_BACK) { scr = SC_MENU; draw_menu(1); return; }
+    if (k == K_BACK) { if (ed_ret_sub) { ed_ret_sub = 0; scr = SC_SUB; draw_sub(1); } else { scr = SC_MENU; draw_menu(1); } return; }
     if (k == K_OK) { edit_done(); return; }
     if (k == K_UP || k == K_DOWN) { if (ed_n) ed[--ed_n] = 0; ed_lastk = 99; draw_edit(); return; }
     if (ed_mode) {
@@ -1276,7 +2049,7 @@ static void edit_key(uint32_t k)
             ed[ed_n - 1u] = set[j] && set[j + 1u] ? set[j + 1u] : set[0];
         } else if (ed_n < ed_max) { ed[ed_n++] = set[0]; ed[ed_n] = 0; }
         ed_lastk = d; ed_tap_t = up_s;
-    } else if (k == K_STAR && ed_n < ed_max && (ed_item == MI_COMM || ed_item == MI_Z3N || ed_item == MI_Z4N)) { ed[ed_n++] = ' '; ed[ed_n] = 0; }
+    } else if (k == K_STAR && ed_n < ed_max && edit_allow_space(ed_item)) { ed[ed_n++] = ' '; ed[ed_n] = 0; }
     draw_edit();
 }
 
@@ -1286,10 +2059,10 @@ static void lk_run(void)
     uint8_t *buf = (uint8_t *)0x20003400u;
     uint32_t frames = 0, idle = 0, r;
     if (ble_on) ble_set(0);                    /* USART1 back on the cable pins */
-    lcd_clear(); top_bar("CABLE LINK");
-    lclr(); lput(0, "Open the UV-Beacon32 page"); row(&F_SML, 60, C_TEXT);
-    lclr(); lput(0, "and click Download GPX."); row(&F_SML, 80, C_TEXT);
-    lclr(); lput(0, "BACK: stop"); row(&F_SML, 290, C_DIM);
+    lcd_clear(); top_bar(L_TEXT("CABLE LINK", "KABEL"));
+    lclr(); lput(0, L_TEXT("Open the UV-Beacon32 page", "\204ffne die Webseite und")); row(&F_SML, 60, C_TEXT);
+    lclr(); lput(0, L_TEXT("and click Download GPX.", "klick auf GPX herunterladen")); row(&F_SML, 80, C_TEXT);
+    lclr(); lput(0, L_TEXT("BACK: stop", "BACK: beenden")); row(&F_SML, 290, C_DIM);
     R32(GPIOA + 0x24) = (R32(GPIOA + 0x24) & ~(0xFu << 8)) | (1u << 8);
     R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 20)) | (2u << 20);
     R32(0x40013800u) |= 1u << 2;
@@ -1323,7 +2096,11 @@ static void lk_run(void)
                 crc = crc16x(buf + 8, n);
                 put(0x06); for (r = 0; r < n; r++) put(buf[8 + r]); put(crc >> 8); put(crc);
             } else { put(0x15); put('A'); }
-        } else { put(0x15); put('F'); }     /* no writes over the cable: settings are changed on the radio */
+        } else if (cmd == 'I' && len == 0u) { boot_img_clear(); put(0x06); }
+        else if (cmd == 'B') {
+            if (ub_boot_write_ok(addr, len) && ub_fl_write(&FL, UB_BOOT_BASE + addr, buf + 6, len)) put(0x06);
+            else { put(0x15); put('A'); }
+        } else { put(0x15); put('F'); }
         if ((frames & 63u) == 0) { lclr(); lnum(0, frames, 1); lput(8, "frames"); row(&F_MED, 140, C_GREEN); }
     }
     lk_ff = 0;
@@ -1346,6 +2123,15 @@ static volatile uint8_t bq[128];
 static volatile uint32_t bq_w;
 static uint32_t bq_r;
 static const uint16_t ble_baud[10] = { 96, 48, 24, 192, 144, 384, 576, 288, 1152, 2304 };   /* hundreds of baud, as WaveX */
+static void side_act(uint32_t act)
+{
+    if (act == 0u) do_status();
+    else if (act == 1u) do_object();
+    else if (act == 2u) { S.prof = (uint8_t)((S.prof + 1u) & 3u); save_settings(); note(P.name); }
+    else if (act == 3u) do_beacon(1);
+    else if (act == 4u) { S.theme = (uint8_t)((S.theme + 1u) & 3u); pal_set(theme_now()); if (!bl_dark) bl_on(); save_settings(); note(theme_nm[S.theme]); }
+    redraw(act == 4u ? 1 : 0);
+}
 static void on_key(uint32_t k);
 void ble_isr(void)
 {
@@ -1358,6 +2144,11 @@ void ble_isr(void)
     }
 }
 static uint32_t ble_link(void) { return ble_on && ((R16(GPIOA + IDR) >> 14) & 1u); }
+/* v0.50.2: PA14 does not stay high while the UV-32 BLE module is connected, so the session follows valid frames.
+   30 s without a valid frame ends it. ck_t (2000 counts/s) when the timer runs, otherwise up_s; either clock reaching 30 s counts. */
+static void ble_touch(void) { ble_ok_ck = ck_t; ble_ok_s = up_s; ble_seen = 1; }
+static uint32_t ble_idle30(void) { uint32_t lim = ble_auth == 2u ? 90u : 30u; return ble_seen && ((ck_ok && ck_t - ble_ok_ck >= lim * 2000u) || up_s - ble_ok_s >= lim); }
+static uint32_t ble_active(void) { return ble_on && ((ble_ok && ble_seen && !ble_idle30()) || ((R16(GPIOA + IDR) >> 14) & 1u)); }
 static void u1_speed(uint32_t brr)
 {
     R32(0x40013800u) &= ~0x80u; u1q_r = u1q_w;
@@ -1391,7 +2182,7 @@ static void ble_set(uint32_t on)
         ble_pins(1); u1q_on = 0; u1_speed(ble_brr()); u1q_on = 1;
         R32(0x20001004u) = (uint32_t)ble_isr; bq_r = bq_w; ble_n = 0; ble_t = ble_rx_t = up_s;
         R32(0x40013800u) |= 0x20u; NVIC_ICPR = 1u << 27; NVIC_ISER = 1u << 27;
-        ble_on = 1;
+        ble_on = 1; ble_auth = 0; ble_seen = 0;
         __asm__ volatile("cpsie i");
     } else {
         for (uint32_t i = 0; i < 200000u && u1q_r != u1q_w; i++) { }
@@ -1400,7 +2191,7 @@ static void ble_set(uint32_t on)
         R32(0x20001004u) = (uint32_t)u1_drain_isr;
         ble_pins(0); u1_speed(cable_brr);
         R32(GPIOC + BRR) = BT_PWR;                 /* module off */
-        ble_on = 0;
+        ble_on = 0; ble_auth = 0; ble_seen = 0;
         gps_start(); gps_cycle_t = up_s;           /* GPS back (re-enables interrupts) */
     }
 }
@@ -1516,11 +2307,11 @@ static void ota_start(uint32_t len, uint32_t crc)
     uint32_t *d = (uint32_t *)OTA_RAM;
     bl_dark = 0; bl_on();
     lcd_clear();
-    stxt(&F_MED, 32, 120, "Updating over", C_TEXT, C_BG);
+    stxt(&F_MED, 32, 120, L_TEXT("Updating over", "Update per"), C_TEXT, C_BG);
     stxt(&F_MED, 32, 146, "Bluetooth", C_ACCENT, C_BG);
     rect(18, 198, 204, 18, C_TILE); rect(20, 200, 200, 14, C_BG);
-    stxt(&F_SML, 20, 236, "Don't turn the radio off", C_ORNG, C_BG);
-    stxt(&F_SML, 20, 256, "It restarts by itself", C_DIM, C_BG);
+    stxt(&F_SML, 20, 236, L_TEXT("Don't turn the radio off", "Bitte nicht ausschalten"), C_ORNG, C_BG);
+    stxt(&F_SML, 20, 256, L_TEXT("It restarts by itself", "Startet von selbst neu"), C_DIM, C_BG);
     for (uint32_t i = 0; i < 200000u && u1q_r != u1q_w; i++) { }   /* let the ACK go out */
     for (uint32_t i = 0; i < 200000u && !(U_ISR & 0x40u); i++) { }
     __asm__ volatile("cpsid i");
@@ -1562,10 +2353,16 @@ static void ble_frame(uint8_t *fb, uint32_t len)   /* fb: cmd addr3 len2 data cr
     ble_tx_n = 0;
     if (crc16x(fb, 6 + len) != crc) { bput(0x15); bput('C'); return; }
     ble_ok = 1; ble_frames++;                      /* a good frame: this speed is the module's */
+    ble_touch();                                   /* v0.50.2: every valid frame keeps the session alive */
     if (cmd == 'V') {
+        if (!ble_auth) { ble_auth = 1; ble_redraw = 1; }
         bput(0x06); bput('U'); bput('B'); bput(UB_VER_MAJ); bput(UB_VER_MIN);
         bput(GX.any); bput(GX.head_sect); bput(GX.head_idx); bput(GX.head_idx >> 8);
         for (uint32_t k = 0; k < 4u; k++) bput(GX.sect_seq >> (8u * k));
+    } else if (ble_auth != 2u) {
+        if (!ble_auth) { ble_auth = 1; ble_redraw = 1; }
+        bput(0x15); bput('P');
+    } else if (cmd == 'Q' && len == 0u) { bput(0x06);
     } else if (cmd == 'R') {                       /* GPX download: same read-only window as the cable */
         uint32_t n = len == 2u ? ((uint32_t)fb[6] << 8 | fb[7]) : 0u;
         if (n - 1u < 256u && addr >= UB_FLASH_MIN && addr + n <= UB_FLASH_END) { fl_read(0, addr, fb + 8, n); bput_blk(fb + 8, n); }
@@ -1583,8 +2380,13 @@ static void ble_frame(uint8_t *fb, uint32_t len)   /* fb: cmd addr3 len2 data cr
         else if (len >= 1u && ub_ble_set(&S, fb[6], fb + 7, len - 1u)) {
             settings_dirty = 1; pal_set(theme_now()); if (fb[6] == UB_BS_BRIGHT && !bl_dark) bl_on(); ble_redraw = 1; bput(0x06); }
         else { bput(0x15); bput('V'); }
-    } else if (cmd == 'S') { ext_dirty = 1; save_settings(); bput(0x06); }
+    } else if (cmd == 'S') { ext_dirty = 1; if (save_settings()) bput(0x06); else { bput(0x15); bput('V'); } }
     else if (cmd == 'E' && len == 0u) { rt_clear(); bput(0x06); }          /* v0.42: erase the GPX route (6 sectors) */
+    else if (cmd == 'I' && len == 0u) { boot_img_clear(); bput(0x06); }    /* v0.50: erase custom boot image (33 sectors) */
+    else if (cmd == 'B') {                                                 /* v0.50: boot image chunk at offset addr */
+        if (ub_boot_write_ok(addr, len) && ub_fl_write(&FL, UB_BOOT_BASE + addr, fb + 6, len)) bput(0x06);
+        else { bput(0x15); bput('A'); }
+    }
     else if (cmd == 'P') {                         /* v0.42: route chunk at offset addr (inside the route region, one page) */
         if (ub_rt_write_ok(addr, len) && ub_fl_write(&FL, UB_RT_BASE + addr, fb + 6, len)) { bput(0x06); if (addr == 0u) ble_redraw = 1; }
         else { bput(0x15); bput('A'); }
@@ -1614,7 +2416,7 @@ static void ble_frame(uint8_t *fb, uint32_t len)   /* fb: cmd addr3 len2 data cr
 static void ble_poll(void)
 {
     uint8_t *fb = (uint8_t *)0x20003400u;          /* frame buffer (spare RAM, as the cable link) */
-    if (!ble_link()) ble_t = up_s;
+    if (!ble_link()) ble_t = up_s;                 /* v0.50.2: PA14 low no longer clears ble_auth */
     else if (!ble_ok && up_s - ble_t >= 3u) {      /* linked, nothing good yet: next speed (WaveX's hunt) */
         ble_bi = (ble_bi + 1u) % 10u; ble_t = up_s; u1_speed(ble_brr()); ble_n = 0;
     }
@@ -1627,22 +2429,42 @@ static void ble_poll(void)
         if (ble_n == 8u) { uint32_t l = (uint32_t)fb[4] << 8 | fb[5]; if (l > 256u) { ble_n = 0; continue; } ble_need = 10u + l; }
         if (ble_n >= 8u && ble_n == ble_need) { ble_n = 0; ble_frame(fb, ble_need - 10u); }
     }
+    if (ble_auth && ble_idle30()) { ble_redraw = ble_auth == 1u ? 2u : 1u; ble_auth = 0; }   /* 30 s without a valid frame */
+    { uint32_t a = ble_active(); if (a != ble_shown) { ble_shown = a; if (!ble_redraw) ble_redraw = 1; } }
+}
+static void ble_step(void)
+{
+    if (!ble_on) return;
+    ble_poll();
+    if (!ble_redraw) return;
+    { uint32_t r = ble_redraw; ble_redraw = 0;
+      if (ble_auth == 1u) { if (bl_dark) { bl_dark = 0; bl_on(); } redraw(1); }
+      else if (r == 2u || scr <= SC_PARK || scr == SC_MAP || scr == SC_FM || scr == SC_MENU) redraw(1); }
 }
 
 /* ---------------- keys ---------------- */
+static void draw_ble_auth(void)
+{
+    lcd_clear(); top_bar("BLUETOOTH");
+    lclr(); lput(0, L_BLE_ASK); row(&F_SML, 90, C_ACCENT);
+    lclr(); lput(0, L_BLE_HINT); row(&F_SML, 130, C_TEXT);
+}
 static void redraw(int full)
 {
     pal_set(theme_now());
+    if (ble_auth == 1u) { if (full) draw_ble_auth(); if (k_sos_cd) draw_sos_cd(k_sos_cd); return; }
     if (scr == SC_TRACK) draw_track(full); else if (scr == SC_SPEEDO) draw_speedo(full); else if (scr == SC_PARK) draw_park(full);
     else if (scr == SC_MAP) draw_map(full); else if (scr == SC_MENU) draw_menu(full); else if (scr == SC_EDIT) draw_edit(); else if (scr == SC_STATS) draw_stats();
     else if (scr == SC_HIST) draw_hist(); else if (scr == SC_CONFIRM) draw_confirm(); else if (scr == SC_SUB) draw_sub(full);
     else if (scr == SC_ABOUT) draw_about(); else if (scr == SC_KEYS) draw_keys(); else if (scr == SC_FM) draw_fm(full);
+    /* Countdown overlay is always last: the normal 1 Hz redraw must not cover it. */
+    if (k_sos_cd) draw_sos_cd(k_sos_cd);
 }
 static uint32_t main_scr = SC_TRACK;
 static void trip_reset_now(void)                /* odometer day counter: only the current trip, totals untouched */
 {
     ub_trip_day_reset(&ST.T, utc_now());
-    save_stats(); note("Trip reset (ODO kept)");
+    save_stats(); note(L_TEXT("Trip reset (ODO kept)", "Trip gel\201scht (ODO ok)"));
 }
 static void leave_stats(void) { stats_arm = 0; scr = stats_back; if (scr == SC_MENU) draw_menu(1); else redraw(1); }
 static void next_scr(int32_t d)                  /* main screen cycle Tracker > Speedo > Back to Car > Map > FM (v0.44) */
@@ -1657,15 +2479,21 @@ static void next_scr(int32_t d)                  /* main screen cycle Tracker > 
 }
 static void on_key(uint32_t k)
 {
+    if (ble_auth == 1u) {
+        if (k == K_OK) { ble_auth = 2u; ble_touch(); note(L_BLE_OK); redraw(1); }
+        else if (k == K_BACK) { ble_auth = 0u; ble_set(0); note(L_BLE_DENY); redraw(1); }
+        return;
+    }
     if (scr == SC_EDIT) { edit_key(k); return; }
     if (scr == SC_CONFIRM) {
         if (k == K_OK) {
-            if (confirm_item == MI_SAVETRIP) { save_trip(); note("Trip saved"); }
-            else if (confirm_item == MI_ERGPX) { ub_gpx_clear(&FL, &GX); note("Track erased"); }
-            else if (confirm_item == MI_RTCLR) { rt_clear(); note("Route cleared"); }
+            if (confirm_item == MI_SAVETRIP) { save_trip(); note(L_TEXT("Trip saved", "Trip gespeichert")); }
+            else if (confirm_item == MI_ERGPX) { ub_gpx_clear(&FL, &GX); note(L_TEXT("Track erased", "Track gel\201scht")); }
+            else if (confirm_item == MI_RTCLR) { rt_clear(); note(L_RT_CLEARED); }
+            else if (confirm_item == MI_SOS_CONF) { do_sos(); }
             else if (confirm_item == MI_RESET) {
                 set_defaults(); save_settings(); memset(&ST, 0, sizeof ST); ub_trip_reset(&ST.T.trip, utc_now()); save_stats();
-                ub_gpx_clear(&FL, &GX); note("Factory reset done"); pal_set(theme_now());
+                ub_gpx_clear(&FL, &GX); note(L_TEXT("Factory reset done", "Werksreset fertig")); pal_set(theme_now());
             }
         }
         scr = SC_MENU; draw_menu(1); return;
@@ -1690,15 +2518,33 @@ static void on_key(uint32_t k)
         return;
     }
     if (scr == SC_SUB) {
-        uint32_t n = opt_count(sub_item);
+        uint32_t is_fq = sub_item == MI_FREQ;
+        uint32_t n = is_fq ? (freq_st ? ub_reg_nfreq(freq_pick_r) : UB_NREG) : opt_count(sub_item);
         if (k == K_UP || k == K_P1) { sub_i = sub_i ? sub_i - 1u : n - 1u; draw_sub(0); }
         else if (k == K_DOWN || k == K_P2) { sub_i = sub_i + 1u < n ? sub_i + 1u : 0u; draw_sub(0); }
-        else if (k == K_OK) { opt_set(sub_item, sub_i); scr = SC_MENU; draw_menu(1); }
-        else if (k == K_BACK) { scr = SC_MENU; draw_menu(1); }
+        else if (k == K_OK) {
+            if (is_fq && !freq_st) {
+                freq_pick_r = (uint8_t)sub_i; freq_st = 1;
+                sub_i = ub_reg_find_freq(freq_pick_r, cur_freq(), ub_reg_is_custom(S.region, S.freq_r));
+                sub_top = 0; draw_sub(1);
+            } else if (is_fq && ub_reg_is_custom(freq_pick_r, sub_i)) {
+                char b[16]; ub_utoa(S.custom_f / 100u, b, 1); ed_ret_sub = 1; edit_open(MI_CFREQ_ED, b, 6, 1);
+            } else if (is_fq) {
+                uint8_t b = (uint8_t)sub_i; S.region = freq_pick_r; ub_ble_set(&S, UB_BS_FREQR, &b, 1u); settings_dirty = 1;
+                scr = SC_MENU; draw_menu(1);
+            } else { opt_set(sub_item, sub_i); scr = SC_MENU; draw_menu(1); }
+        } else if (k == K_BACK) {
+            if (is_fq && freq_st) { freq_st = 0; sub_i = freq_pick_r; sub_top = 0; draw_sub(1); }
+            else { scr = SC_MENU; draw_menu(1); }
+        }
         return;
     }
     if (scr == SC_MENU && !mlev) {
-        if (k == K_UP) { mcat = (mcat + 5u) % 6u; draw_menu(0); }
+        uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
+        if (d == 1u) { do_status(); draw_menu(1); }
+        else if (d == 2u) { do_object(); draw_menu(1); }
+        else if (d == 3u) { confirm_item = MI_SOS_CONF; scr = SC_CONFIRM; draw_confirm(); }
+        else if (k == K_UP) { mcat = (mcat + 5u) % 6u; draw_menu(0); }
         else if (k == K_DOWN) { mcat = (mcat + 1u) % 6u; draw_menu(0); }
         else if (k == K_OK) { uint32_t ce; mlev = 1; cat_rng(mcat, &mi, &ce); mi_top = mi; draw_menu(1); }
         else if (k == K_BACK) { if (settings_dirty) save_settings(); scr = main_scr; redraw(1); }
@@ -1714,20 +2560,20 @@ static void on_key(uint32_t k)
         return;
     }
     /* main screens */
-    if (S.keylock) { note("LOCKED: hold *"); footer(); return; }
+    if (S.keylock) { note(L_LOCKED_HOLD); footer(); return; }
     { uint32_t arm = park_arm; park_arm = 0;   /* v0.46: DOWN twice on Back to Car (goal Car) clears the parking spot */
       if (k == K_DOWN && scr == SC_PARK && !park_home && ST.park_set) {
-          if (arm) { ST.park_set = 0; ST.park_lat = ST.park_lon = 0; save_stats(); note("Car spot cleared"); redraw(1); }
-          else { park_arm = 1; note("DOWN again: clear Car"); footer(); }
+          if (arm) { ST.park_set = 0; ST.park_lat = ST.park_lon = 0; save_stats(); note(L_TEXT("Car spot cleared", "Parkplatz gel\201scht")); redraw(1); }
+          else { park_arm = 1; note(L_TEXT("DOWN again: clear Car", "Nochmal AB: l\201schen")); footer(); }
           return; } }
     if (k == K_HASH) next_scr(1);
     else if (scr == SC_MAP && map_key(k)) { }
     else if (scr == SC_FM && fm_key(k)) { }
-    else if (k == K_STAR) { S.theme = (uint8_t)((S.theme + 1u) & 3u); settings_dirty = 1; note(theme_nm[S.theme]); redraw(1); save_settings(); }
+    else if (k == K_STAR) { S.theme = (uint8_t)((S.theme + 1u) & 3u); settings_dirty = 1; pal_set(theme_now()); if (!bl_dark) bl_on(); note(theme_nm[S.theme]); redraw(1); save_settings(); }
     else if (k == K_OK) { scr = SC_MENU; mlev = 0; draw_menu(1); }
     else if (k == K_P1) { S.prof = (uint8_t)((S.prof + 1u) & 3u); save_settings(); note(P.name); redraw(0); }
     else if (k == K_P2 && scr == SC_PARK) {
-        if (g_fix) { ST.park_lat = g_lati; ST.park_lon = g_loni; ST.park_set = 1; park_home = 0; save_stats(); note("Parking saved"); } else note("No GPS fix");
+        if (g_fix) { ST.park_lat = g_lati; ST.park_lon = g_loni; ST.park_set = 1; park_home = 0; save_stats(); note(L_TEXT("Parking saved", "Parkplatz gespeichert")); } else note(L_TEXT("No GPS fix", "Kein GPS-Fix"));
         redraw(1);
     }
     else if (k == K_P2) { stats_arm = 0; stats_back = scr; scr = SC_STATS; draw_stats(); }
@@ -1753,7 +2599,9 @@ static void second_tick(void)
     uint32_t now_utc = utc_now();
     if (msg_t) msg_t--;
     kmh10 = g_valid ? (g_kn10 * 1852u + 500u) / 1000u : 0;
-    { const char *p = g_alt; int neg = 0; int32_t v = 0; if (*p == '-') { neg = 1; p++; } alt_ok = g_fix && *p >= '0' && *p <= '9'; while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0'); alt_m = neg ? -v : v; }
+    { const char *p = g_alt; int neg = 0; int32_t v = 0; if (*p == '-') { neg = 1; p++; } alt_ok = g_fix && *p >= '0' && *p <= '9'; while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0'); alt_m = neg ? -v : v;
+      if (alt_ok) alt_m = ub_alt_geoid(alt_m, g_lati, g_loni, S.geoid_mode, S.geoid_off, (int)g_geoid_ok); }
+    ub_speedo_tick(&SPD, spd_disp(kmh10), (int)S.imperial);
     if (gps_on) {
         uint32_t add = ub_trip_update(&ST.T.trip, g_lati, g_loni, (int)(g_fix && g_valid), kmh10, (int)alt_ok, alt_ok ? ub_alt_smooth(&alt_f16, alt_m) : 0);   /* v0.45: smoothed height */
         if (add) { ST.T.odo_m += add; st_dirty = 1; }
@@ -1774,26 +2622,53 @@ static void second_tick(void)
         }
     }
     /* stationary detection + GPS duty cycle (PB0) */
+    /* Eco-Sleep wakeup bugfix: count 20 s check window from GPS fix acquisition (not gps_start) + wake on >=40 m movement */
+    { static uint32_t prev_fix;
+      if (g_fix && !prev_fix) { gps_fix_t = up_s; if (!eco_have) { eco_lat = g_lati; eco_lon = g_loni; eco_have = 1; } }
+      prev_fix = g_fix;
+      if (g_fix && eco_have && ub_dist_m(eco_lat, eco_lon, g_lati, g_loni) >= 40u) {
+          still_s = 0; eco_lat = g_lati; eco_lon = g_loni;
+      } }
     still_s = kmh10 >= 50u ? 0 : still_s + 1u;
-    if (!ble_on) {                               /* BLE on: the GPS stays paused */
+    if (!ble_on) {
         uint32_t quiet = in_quiet(), cycle = quiet || (S.eco && still_s > 300u);
-        if (gps_on && cycle && g_fix && up_s - gps_cycle_t >= 20u && still_s > 10u) { gps_stop(); gps_off_until = up_s + (quiet ? 120u : 60u); }
-        else if (!gps_on && (up_s >= gps_off_until || !cycle)) { gps_start(); gps_cycle_t = up_s; }
-        if (gps_on && cycle && up_s - gps_cycle_t >= 120u) { gps_stop(); gps_off_until = up_s + 60u; }   /* no fix in 2 min: rest */
+        if (gps_on && cycle && g_fix && up_s - gps_fix_t >= 20u && still_s > 10u) {
+            eco_lat = g_lati; eco_lon = g_loni; eco_have = 1;
+            gps_stop(); gps_off_until = up_s + (quiet ? 120u : 60u);
+        } else if (!gps_on && (up_s >= gps_off_until || !cycle)) { gps_start(); gps_cycle_t = up_s; gps_fix_t = up_s; }
+        if (gps_on && cycle && !g_fix && up_s - gps_cycle_t >= 120u) { gps_stop(); gps_off_until = up_s + 60u; }
     }
-    /* Smart Beaconing */
+    /* Smart Beaconing / Fixed-Interval + Privacy-Zone Boundary Beacon (with hysteresis) + GPS Timeslot */
     if (g_fix && g_valid && !txing && ub_call_valid(S.call) && !(batt && batt_dv() < S.lowbatt_dv)) {
-        UbBeaconCfg c = { radius_m[P.radius_i % 6u], min_iv_s[S.min_iv_i & 1u], UB_STAND_S(S.stand_i), S.corner_deg, S.corner_kmh };
         UbZone z[UB_NZONES];
         ub_cfg_zones(&S, z);
-        auto_reason = (uint32_t)ub_beacon_decide(&c, &BS, up_s, g_lati, g_loni, kmh10 / 10u, g_course, z, UB_NZONES);
-        if (ub_auto_gate(S.auto_beacon, auto_reason)) {          /* master switch Off: no automatic beacons, PTT still works */
-            if (!do_beacon(0)) BS.last_t = up_s - (min_iv_s[S.min_iv_i & 1u] > 10u ? min_iv_s[S.min_iv_i & 1u] - 10u : 0);  /* busy: try again in ~10 s */
+        uint32_t qnow = (uint32_t)ub_in_zone_hyst(z, UB_NZONES, g_lati, g_loni, (int)was_in_zone);
+        if (was_in_zone && !qnow && S.zone_bcn && BS.have) zone_bcn_pend = 1;
+        if (qnow) zone_bcn_pend = 0;
+        was_in_zone = qnow;
+        if (!qnow && S.auto_beacon && (!bcn_retry_t || up_s >= bcn_retry_t) && ub_timeslot_ok(now_utc, S.timeslot)) {
+            uint32_t want = 0;
+            if (zone_bcn_pend && BS.have && up_s - BS.last_t >= ub_min_iv_s[P_MINIV]) want = 1;
+            else if (S.bcn_mode == 1u) {
+                uint32_t iv = ub_fixed_s[S.fixed_iv_i % UB_NFIXED];
+                if (!BS.have || up_s - BS.last_t >= iv) want = 1;
+            } else {
+                UbBeaconCfg c = { radius_m[P.radius_i % 6u], ub_min_iv_s[P_MINIV], UB_STAND_S(P_STAND), P_CDEG, P_CKMH, P_CMINS };
+                auto_reason = (uint32_t)ub_beacon_decide(&c, &BS, up_s, g_lati, g_loni, kmh10 / 10u, g_course, z, UB_NZONES);
+                if (ub_auto_gate(S.auto_beacon, auto_reason)) want = 1;
+            }
+            if (want && !do_beacon(0)) bcn_retry_t = up_s + 5u + (tick_seed_ & 3u);
         }
     }
+    man_tx_step();
+    telem_step();
     if (st_dirty && up_s - st_last_save >= 300u) save_stats();
-    if (!bl_dark && disp_s[S.disp_i % 5u] && ++bl_idle_s >= disp_s[S.disp_i % 5u]) { bl_dark = 1; bl_off(); }
-    if (fm_run && batt && batt_dv() < S.lowbatt_dv) { fm_off(); note("LOW BATT: FM off"); if (scr == SC_FM) redraw(0); }
+    if (!bl_dark) {
+        bl_idle_s++;
+        if (disp_s[S.disp_i % 5u] && bl_idle_s >= disp_s[S.disp_i % 5u]) { bl_dark = 1; bl_off(); }
+        else if (!bl_dimmed && dim_s[S.dim_s_i % 5u] && bl_idle_s >= dim_s[S.dim_s_i % 5u]) bl_dim();
+    }
+    if (fm_run && batt && batt_dv() < S.lowbatt_dv) { fm_off(); note(L_TEXT("LOW BATT: FM off", "AKKU SCHWACH: UKW aus")); if (scr == SC_FM) redraw(0); }
     if (!bl_dark && (scr == SC_TRACK || scr == SC_SPEEDO || scr == SC_PARK || scr == SC_MAP || (scr == SC_FM && !fm_seek_d))) redraw(0);
 }
 
@@ -1813,9 +2688,59 @@ static void boot_cal(void)                     /* WaveX chx_init: the radio's po
     if (w) hw_release();
 }
 
+static void draw_sos_cd(uint32_t secs)
+{
+    char b[16];
+    if (bl_dark) return;
+    rect(SX, SY + 22, SW, 26, C_RED);
+    rect(SX + 1, SY + 23, SW - 2, 24, C_BG);
+    rect(SX + 2, SY + 24, SW - 4, 22, C_RED);
+    memcpy(b, "SOS in 2...", 12);
+    b[7] = (char)('0' + secs);
+    stxt(&F_S8, SX + (SW - 11 * 8) / 2, SY + 27, b, theme_now() == 2u ? C_BG : C_TEXT, C_RED);
+}
+static void key_step(uint32_t k)
+{
+    if (k == k_last) { if (k_stable < 255u) k_stable++; }
+    else {
+        if (k_last == K_STAR && !k_held && !k_swallow && k_stable >= 2u && scr <= SC_PARK && !bl_dark) on_key(K_STAR);
+        if (k_last == K_SIDE1) {
+            uint32_t el_ms = ck_ok ? (ck_t - k_sos_t0) / 2u : k_stable * 16u;
+            if (k_sos_cd) { k_sos_cd = 0; note(L_SOS_CANCEL); if (!bl_dark) redraw(1); }
+            else if (!k_held && !k_swallow && k_stable >= 2u && k_stable < 30u && el_ms < 500u && !bl_dark && !S.keylock) side_act(S.side2_act);
+        }
+        k_last = k; k_stable = 0; k_held = 0; k_swallow = 0; k_sos_cd = 0;
+        if (k == K_SIDE1) k_sos_t0 = ck_t;
+    }
+    if (k == K_NONE || k == K_MULTI) return;
+    if (k_stable == 2u) {
+        bl_idle_s = 0;
+        if (S.eco_key_rst) still_s = 0;
+        if (fm_seek_d) { fm_seek_d = 0; fm_set(0); note(L_SEEK_STOP); k_swallow = 1; if (scr == SC_FM && !bl_dark) redraw(0); return; }
+        if (bl_dark) { bl_dark = 0; bl_on(); redraw(1); k_swallow = 1; return; }
+        if (bl_dimmed) { bl_on(); }
+        if (k == K_SIDE0) { if (!S.keylock) side_act(S.side1_act); return; }
+        if (k == K_SIDE1) { k_held = 0; return; }
+        if (k != K_STAR || scr > SC_PARK) on_key(k);
+    }
+    if (k == K_SIDE1 && !k_held && k_stable >= 2u) {                    /* hold S2 (3 s): Emergency SOS (also when locked / dark) */
+        uint32_t el_ms = ck_ok ? (ck_t - k_sos_t0) / 2u : k_stable * 16u;
+        if (el_ms >= 3000u) {
+            k_held = 1; k_sos_cd = 0; if (!do_sos() && !bl_dark) redraw(1);
+        } else if (el_ms >= 1000u) {
+            uint32_t cd = el_ms < 2000u ? 2u : 1u;
+            if (cd != k_sos_cd) { k_sos_cd = cd; draw_sos_cd(cd); }
+        }
+    }
+    if (k == K_STAR && scr <= SC_PARK && k_stable == 45u && !k_held && !k_swallow) {  /* hold * : key lock */
+        k_held = 1; S.keylock ^= 1u; save_settings(); note(S.keylock ? L_KEYS_LOCKED : L_KEYS_UNLOCK); footer();
+    }
+    if ((k == K_UP || k == K_DOWN) && (scr == SC_MENU || scr == SC_SUB || scr == SC_FM) && k_stable >= 30u && !(k_stable & 3u) && !k_swallow) on_key(k);
+}
 void main_c(void)
 {
-    uint32_t last = K_NONE, stable = 0, tick = 0, ptt_low = 0, ptt = 0, last_s = 0, held = 0;
+    uint32_t tick = 0, ptt_low = 0, ptt = 0;
+    k_last = K_NONE; last_s = 0;
     SYST_CSR = 0; SYST_RVR = 96000u - 1u; SYST_CVR = 0; SYST_CSR = 5;
     pins_init();
     ck_init();
@@ -1836,10 +2761,7 @@ void main_c(void)
     j_init(&JE, UB_EXT_BASE, UB_EXT_SECT, UB_EXT_REC, 0x52545842u);   /* v0.42 extras "BXTR" */
     if (!ub_j_load(&FL, &JE, &E, sizeof E)) ub_ext_defaults(&E);
     pal_set(theme_now());
-    lcd_clear();
-    stxt(&F_MED, 30, 120, "UV-BEACON32", C_ACCENT, C_BG);
-    stxt(&F_SML, 40, 150, "APRS tracker v" UB_VER, C_TEXT, C_BG);
-    stxt(&F_SML, 24, 170, "drivers: WaveX (GPL-3)", C_DIM, C_BG);
+    show_boot_screen();
     bl_on();
     batt_init(); batt_read();
     boot_cal();
@@ -1856,14 +2778,13 @@ void main_c(void)
     mi = 1; stats_back = SC_MENU; rose_key = 0xFFFFFFFFu;   /* RAM starts zeroed: no initialised data */
     scr = SC_TRACK; redraw(1);
     for (;;) {
-        uint32_t k;
         delay_ms(2); tick++; tick_seed_++;
         ck_poll();
         knob_poll();
         if (knob_turned) { int32_t t = knob_turned; knob_turned = 0; knob_act(t); }
         if (fm_seek_d) fm_seek_poll();
         if (gps_on) gps_poll();
-        if (ble_on) { ble_poll(); if (ble_redraw) { ble_redraw = 0; if (scr <= SC_PARK || scr == SC_MAP || scr == SC_FM || scr == SC_MENU) redraw(1); } }
+        ble_step();
         if (lk_ff >= 24u && scr <= SC_PARK && !txing) { lk_ff = 0; lk_run(); redraw(1); }
         if (ck_ok ? ck_t - last_s >= 2000u : (tick & 511u) == 0) {
             last_s = ck_ok ? last_s + 2000u : 0; up_s++;
@@ -1874,23 +2795,8 @@ void main_c(void)
         if ((tick & 7u) != 0) continue;            /* keys every 16 ms */
         ptt_low = (R16(GPIOA + IDR) & (1u << 10)) ? 0 : ptt_low + 1u;   /* talk button shares the cable line: 48 ms low */
         { uint32_t p = ptt_low >= 3u;
-          if (p && !ptt) { bl_idle_s = 0; if (bl_dark) { bl_dark = 0; bl_on(); } do_beacon(1); redraw(0); }
+          if (p && !ptt) { bl_idle_s = 0; if (bl_dark) { bl_dark = 0; bl_on(); } if (!do_beacon(1)) redraw(0); }
           ptt = p; }
-        k = scan();
-        if (k == last) { if (stable < 255u) stable++; }
-        else { if (last == K_STAR && !held && stable >= 2u && scr <= SC_PARK && !bl_dark) on_key(K_STAR); last = k; stable = 0; held = 0; }
-        if (k == K_NONE || k == K_MULTI) continue;
-        if (stable == 2u) {
-            bl_idle_s = 0;
-            if (bl_dark) { bl_dark = 0; bl_on(); redraw(1); continue; }    /* first press only wakes the screen */
-            if (k != K_STAR || scr > SC_PARK) on_key(k);
-        }
-        if (k == K_STAR && scr <= SC_PARK && stable == 45u && !held) {  /* hold * : key lock */
-            held = 1; S.keylock ^= 1u; save_settings(); note(S.keylock ? "Keys locked" : "Keys unlocked"); footer();
-        }
-        if (k == K_STAR && scr <= SC_PARK && stable == 2u) held = 0;
-        if (k == K_STAR && scr <= SC_PARK && stable == 3u) { }        /* short press handled on release below */
-        if ((k == K_UP || k == K_DOWN) && (scr == SC_MENU || scr == SC_SUB || scr == SC_FM) && stable >= 30u && !(stable & 3u)) on_key(k);
-        if (k == K_STAR && scr <= SC_PARK) continue;
+        key_step(scan());
     }
 }

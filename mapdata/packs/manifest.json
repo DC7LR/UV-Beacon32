@@ -1,6 +1,6 @@
 {
- "free": 45056,
- "fw": 77812,
+ "free": 26624,
+ "fw": 95112,
  "page": 2048,
  "flash": 122880,
  "attribution": "(c) GeoBasis-DE / BKG (2026) dl-de/by-2-0",
@@ -20,8 +20,8 @@
    "code": "SH",
    "name": "Schleswig-Holstein",
    "tier": 1,
-   "size": 33228,
-   "tol_m": 15
+   "size": 22528,
+   "tol_m": 29
   },
   {
    "file": "s01_t2.ubm",
@@ -29,8 +29,8 @@
    "code": "SH",
    "name": "Schleswig-Holstein",
    "tier": 2,
-   "size": 22528,
-   "tol_m": 29
+   "size": 11264,
+   "tol_m": 242
   },
   {
    "file": "s01_t3.ubm",
@@ -38,8 +38,8 @@
    "code": "SH",
    "name": "Schleswig-Holstein",
    "tier": 3,
-   "size": 15016,
-   "tol_m": 118
+   "size": 7484,
+   "tol_m": 342
   },
   {
    "file": "s01_t4.ubm",
@@ -47,8 +47,8 @@
    "code": "SH",
    "name": "Schleswig-Holstein",
    "tier": 4,
-   "size": 11264,
-   "tol_m": 242
+   "size": 5632,
+   "tol_m": 422
   },
   {
    "file": "s02_t1.ubm",
@@ -92,8 +92,8 @@
    "code": "NI",
    "name": "Niedersachsen",
    "tier": 1,
-   "size": 45052,
-   "tol_m": 183
+   "size": 22528,
+   "tol_m": 469
   },
   {
    "file": "s03_t2.ubm",
@@ -101,8 +101,8 @@
    "code": "NI",
    "name": "Niedersachsen",
    "tier": 2,
-   "size": 22528,
-   "tol_m": 469
+   "size": 11260,
+   "tol_m": 935
   },
   {
    "file": "s03_t3.ubm",
@@ -110,8 +110,8 @@
    "code": "NI",
    "name": "Niedersachsen",
    "tier": 3,
-   "size": 15012,
-   "tol_m": 690
+   "size": 7508,
+   "tol_m": 1546
   },
   {
    "file": "s03_t4.ubm",
@@ -119,8 +119,8 @@
    "code": "NI",
    "name": "Niedersachsen",
    "tier": 4,
-   "size": 11260,
-   "tol_m": 935
+   "size": 5616,
+   "tol_m": 2858
   },
   {
    "file": "s04_t1.ubm",
@@ -164,8 +164,8 @@
    "code": "NW",
    "name": "Nordrhein-Westfalen",
    "tier": 1,
-   "size": 45052,
-   "tol_m": 151
+   "size": 22528,
+   "tol_m": 453
   },
   {
    "file": "s05_t2.ubm",
@@ -173,8 +173,8 @@
    "code": "NW",
    "name": "Nordrhein-Westfalen",
    "tier": 2,
-   "size": 22528,
-   "tol_m": 453
+   "size": 11240,
+   "tol_m": 1047
   },
   {
    "file": "s05_t3.ubm",
@@ -182,8 +182,8 @@
    "code": "NW",
    "name": "Nordrhein-Westfalen",
    "tier": 3,
-   "size": 15016,
-   "tol_m": 705
+   "size": 7436,
+   "tol_m": 2203
   },
   {
    "file": "s05_t4.ubm",
@@ -191,8 +191,8 @@
    "code": "NW",
    "name": "Nordrhein-Westfalen",
    "tier": 4,
-   "size": 11240,
-   "tol_m": 1047
+   "size": 5632,
+   "tol_m": 6549
   },
   {
    "file": "s06_t1.ubm",
@@ -200,8 +200,8 @@
    "code": "HE",
    "name": "Hessen",
    "tier": 1,
-   "size": 45040,
-   "tol_m": 99
+   "size": 22524,
+   "tol_m": 426
   },
   {
    "file": "s06_t2.ubm",
@@ -209,8 +209,8 @@
    "code": "HE",
    "name": "Hessen",
    "tier": 2,
-   "size": 22524,
-   "tol_m": 426
+   "size": 11260,
+   "tol_m": 970
   },
   {
    "file": "s06_t3.ubm",
@@ -218,8 +218,8 @@
    "code": "HE",
    "name": "Hessen",
    "tier": 3,
-   "size": 15004,
-   "tol_m": 694
+   "size": 7500,
+   "tol_m": 1576
   },
   {
    "file": "s06_t4.ubm",
@@ -227,8 +227,8 @@
    "code": "HE",
    "name": "Hessen",
    "tier": 4,
-   "size": 11260,
-   "tol_m": 970
+   "size": 5600,
+   "tol_m": 2505
   },
   {
    "file": "s07_t1.ubm",
@@ -236,8 +236,8 @@
    "code": "RP",
    "name": "Rheinland-Pfalz",
    "tier": 1,
-   "size": 45052,
-   "tol_m": 61
+   "size": 22528,
+   "tol_m": 348
   },
   {
    "file": "s07_t2.ubm",
@@ -245,8 +245,8 @@
    "code": "RP",
    "name": "Rheinland-Pfalz",
    "tier": 2,
-   "size": 22528,
-   "tol_m": 348
+   "size": 11232,
+   "tol_m": 757
   },
   {
    "file": "s07_t3.ubm",
@@ -254,8 +254,8 @@
    "code": "RP",
    "name": "Rheinland-Pfalz",
    "tier": 3,
-   "size": 15004,
-   "tol_m": 566
+   "size": 7500,
+   "tol_m": 1234
   },
   {
    "file": "s07_t4.ubm",
@@ -263,8 +263,8 @@
    "code": "RP",
    "name": "Rheinland-Pfalz",
    "tier": 4,
-   "size": 11232,
-   "tol_m": 757
+   "size": 5624,
+   "tol_m": 1956
   },
   {
    "file": "s08_t1.ubm",
@@ -272,8 +272,8 @@
    "code": "BW",
    "name": "Baden-Wuerttemberg",
    "tier": 1,
-   "size": 45048,
-   "tol_m": 337
+   "size": 22516,
+   "tol_m": 641
   },
   {
    "file": "s08_t2.ubm",
@@ -281,8 +281,8 @@
    "code": "BW",
    "name": "Baden-Wuerttemberg",
    "tier": 2,
-   "size": 22516,
-   "tol_m": 641
+   "size": 11260,
+   "tol_m": 1172
   },
   {
    "file": "s08_t3.ubm",
@@ -290,8 +290,8 @@
    "code": "BW",
    "name": "Baden-Wuerttemberg",
    "tier": 3,
-   "size": 15012,
-   "tol_m": 940
+   "size": 7508,
+   "tol_m": 1897
   },
   {
    "file": "s08_t4.ubm",
@@ -299,8 +299,8 @@
    "code": "BW",
    "name": "Baden-Wuerttemberg",
    "tier": 4,
-   "size": 11260,
-   "tol_m": 1172
+   "size": 5568,
+   "tol_m": 2966
   },
   {
    "file": "s09_t1.ubm",
@@ -308,8 +308,8 @@
    "code": "BY",
    "name": "Bayern",
    "tier": 1,
-   "size": 45048,
-   "tol_m": 562
+   "size": 22504,
+   "tol_m": 941
   },
   {
    "file": "s09_t2.ubm",
@@ -317,8 +317,8 @@
    "code": "BY",
    "name": "Bayern",
    "tier": 2,
-   "size": 22504,
-   "tol_m": 941
+   "size": 11236,
+   "tol_m": 1650
   },
   {
    "file": "s09_t3.ubm",
@@ -326,8 +326,8 @@
    "code": "BY",
    "name": "Bayern",
    "tier": 3,
-   "size": 14964,
-   "tol_m": 1314
+   "size": 7508,
+   "tol_m": 2513
   },
   {
    "file": "s09_t4.ubm",
@@ -335,8 +335,8 @@
    "code": "BY",
    "name": "Bayern",
    "tier": 4,
-   "size": 11236,
-   "tol_m": 1650
+   "size": 5592,
+   "tol_m": 4197
   },
   {
    "file": "s10_t1.ubm",
@@ -362,8 +362,8 @@
    "code": "SL",
    "name": "Saarland",
    "tier": 3,
-   "size": 11000,
-   "tol_m": 15
+   "size": 7508,
+   "tol_m": 41
   },
   {
    "file": "s10_t4.ubm",
@@ -371,8 +371,8 @@
    "code": "SL",
    "name": "Saarland",
    "tier": 4,
-   "size": 11000,
-   "tol_m": 15
+   "size": 5632,
+   "tol_m": 136
   },
   {
    "file": "s11_t1.ubm",
@@ -416,8 +416,8 @@
    "code": "BB",
    "name": "Brandenburg",
    "tier": 1,
-   "size": 45048,
-   "tol_m": 72
+   "size": 22528,
+   "tol_m": 373
   },
   {
    "file": "s12_t2.ubm",
@@ -425,8 +425,8 @@
    "code": "BB",
    "name": "Brandenburg",
    "tier": 2,
-   "size": 22528,
-   "tol_m": 373
+   "size": 11264,
+   "tol_m": 748
   },
   {
    "file": "s12_t3.ubm",
@@ -434,8 +434,8 @@
    "code": "BB",
    "name": "Brandenburg",
    "tier": 3,
-   "size": 15004,
-   "tol_m": 563
+   "size": 7504,
+   "tol_m": 1133
   },
   {
    "file": "s12_t4.ubm",
@@ -443,8 +443,8 @@
    "code": "BB",
    "name": "Brandenburg",
    "tier": 4,
-   "size": 11264,
-   "tol_m": 748
+   "size": 5628,
+   "tol_m": 1533
   },
   {
    "file": "s13_t1.ubm",
@@ -452,8 +452,8 @@
    "code": "MV",
    "name": "Mecklenburg-Vorpommern",
    "tier": 1,
-   "size": 45052,
-   "tol_m": 28
+   "size": 22524,
+   "tol_m": 252
   },
   {
    "file": "s13_t2.ubm",
@@ -461,8 +461,8 @@
    "code": "MV",
    "name": "Mecklenburg-Vorpommern",
    "tier": 2,
-   "size": 22524,
-   "tol_m": 252
+   "size": 11256,
+   "tol_m": 487
   },
   {
    "file": "s13_t3.ubm",
@@ -470,8 +470,8 @@
    "code": "MV",
    "name": "Mecklenburg-Vorpommern",
    "tier": 3,
-   "size": 15008,
-   "tol_m": 374
+   "size": 7480,
+   "tol_m": 649
   },
   {
    "file": "s13_t4.ubm",
@@ -479,8 +479,8 @@
    "code": "MV",
    "name": "Mecklenburg-Vorpommern",
    "tier": 4,
-   "size": 11256,
-   "tol_m": 487
+   "size": 5620,
+   "tol_m": 828
   },
   {
    "file": "s14_t1.ubm",
@@ -488,8 +488,8 @@
    "code": "SN",
    "name": "Sachsen",
    "tier": 1,
-   "size": 45040,
-   "tol_m": 24
+   "size": 22524,
+   "tol_m": 227
   },
   {
    "file": "s14_t2.ubm",
@@ -497,8 +497,8 @@
    "code": "SN",
    "name": "Sachsen",
    "tier": 2,
-   "size": 22524,
-   "tol_m": 227
+   "size": 11264,
+   "tol_m": 514
   },
   {
    "file": "s14_t3.ubm",
@@ -506,8 +506,8 @@
    "code": "SN",
    "name": "Sachsen",
    "tier": 3,
-   "size": 15016,
-   "tol_m": 398
+   "size": 7508,
+   "tol_m": 738
   },
   {
    "file": "s14_t4.ubm",
@@ -515,8 +515,8 @@
    "code": "SN",
    "name": "Sachsen",
    "tier": 4,
-   "size": 11264,
-   "tol_m": 514
+   "size": 5628,
+   "tol_m": 1011
   },
   {
    "file": "s15_t1.ubm",
@@ -524,8 +524,8 @@
    "code": "ST",
    "name": "Sachsen-Anhalt",
    "tier": 1,
-   "size": 39008,
-   "tol_m": 15
+   "size": 22528,
+   "tol_m": 97
   },
   {
    "file": "s15_t2.ubm",
@@ -533,8 +533,8 @@
    "code": "ST",
    "name": "Sachsen-Anhalt",
    "tier": 2,
-   "size": 22528,
-   "tol_m": 97
+   "size": 11264,
+   "tol_m": 409
   },
   {
    "file": "s15_t3.ubm",
@@ -542,8 +542,8 @@
    "code": "ST",
    "name": "Sachsen-Anhalt",
    "tier": 3,
-   "size": 15000,
-   "tol_m": 294
+   "size": 7508,
+   "tol_m": 628
   },
   {
    "file": "s15_t4.ubm",
@@ -551,8 +551,8 @@
    "code": "ST",
    "name": "Sachsen-Anhalt",
    "tier": 4,
-   "size": 11264,
-   "tol_m": 409
+   "size": 5632,
+   "tol_m": 846
   },
   {
    "file": "s16_t1.ubm",
@@ -560,8 +560,8 @@
    "code": "TH",
    "name": "Thueringen",
    "tier": 1,
-   "size": 45056,
-   "tol_m": 20
+   "size": 22528,
+   "tol_m": 186
   },
   {
    "file": "s16_t2.ubm",
@@ -569,8 +569,8 @@
    "code": "TH",
    "name": "Thueringen",
    "tier": 2,
-   "size": 22528,
-   "tol_m": 186
+   "size": 11256,
+   "tol_m": 472
   },
   {
    "file": "s16_t3.ubm",
@@ -578,8 +578,8 @@
    "code": "TH",
    "name": "Thueringen",
    "tier": 3,
-   "size": 15012,
-   "tol_m": 340
+   "size": 7484,
+   "tol_m": 722
   },
   {
    "file": "s16_t4.ubm",
@@ -587,8 +587,8 @@
    "code": "TH",
    "name": "Thueringen",
    "tier": 4,
-   "size": 11256,
-   "tol_m": 472
+   "size": 5604,
+   "tol_m": 890
   }
  ]
 }
